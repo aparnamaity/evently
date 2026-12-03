@@ -1,5 +1,6 @@
 from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey
 from database import Base
+from sqlalchemy.orm import relationship
 
 class Event(Base):
     __tablename__ = "events"
@@ -14,6 +15,8 @@ class Event(Base):
     description = Column(Text)
     poster_url = Column(String)
     status = Column(String, default = "pending")
+    ticket_types = relationship("TicketType", back_populates="event")
+
 
 class TicketType(Base):
     __tablename__ = "ticket_types"
@@ -23,4 +26,5 @@ class TicketType(Base):
     price = Column(Integer)
     total_quantity = Column(Integer)
     available_quantity = Column(Integer)
+    event = relationship("Event", back_populates="ticket_types")
     
