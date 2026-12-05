@@ -20,5 +20,3 @@ class Payment(Base):
     transaction_ref = Column(String)  
     created_at = Column(DateTime, server_default=func.nonw())
     
-class Pay(Base):
-    pass
