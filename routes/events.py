@@ -69,7 +69,7 @@ def create_event(data: schemas.EventCreate, db: Session = Depends(get_db)):
             name=t.name,
             price=t.price,
             total_quantity = t.total_quantity,
-            available_quantity = t.total.quantity,
+            available_quantity = t.total_quantity,
         ))
     db.commit()
     db.refresh(event)

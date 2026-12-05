@@ -9,5 +9,9 @@ Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="Evently")
 
+@app.get("/")
+def read_root():
+    return {"status": "ok"}
+
 app.include_router(events.router)
 
