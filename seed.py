@@ -2,13 +2,14 @@ from datetime import datetime
 from database import Sessionlocal, engine, Base
 from models.user import User
 from models.event import Event, TicketType
+from security import hash_password
 
 Base.metadata.create_all(bind=engine)
 db = Sessionlocal()
 
 if db.query(Event).count() == 0:
     org = User(name="Demo Organizer", email="org@demo.com",
-               password_hash="temp", role="organizer")
+               password_hash=hash_password("organizer123"), role="organizer")
     db.add(org)
     db.flush()
 
