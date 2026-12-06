@@ -5,6 +5,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 from database import get_db
 from models.event import Event, TicketType
+from deps import require_role
 import schemas
 
 router = APIRouter(prefix="/events", tags=["Events"])
@@ -54,10 +55,12 @@ def get_tickets(event_id: int, db: Session = Depends(get_db)):
     return event.ticket_types
 
 @router.post("", response_model=schemas.EventOut, status_code=201)
-def create_event(data: schemas.EventCreate, db: Session = Depends(get_db)):
+def create_event(data: schemas.EventCreate, 
+                 db: Session = Depends(get_db),
+                 user = Depends(require_role("organizer","admin"))):
     event = Event(
         **data.model_dump(exclude={"ticket_types"}),
-        organizer_id = 1,
+        organizer_id = user.id,
         status = "approved",
     )
     db.add(event)
