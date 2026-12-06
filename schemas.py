@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Optional, List
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 class TicketTypeCreate(BaseModel):
     name: str
@@ -38,4 +38,20 @@ class EventOut(BaseModel):
     poster_url: Optional[str]=None
     status: str
     ticket_types: List[TicketTypeOut] = []
-       
+
+class SignupIn(BaseModel):
+    name: str
+    email: str
+    password: str = Field(min_length=6)
+
+class UserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    name: str
+    email: str
+    role: str
+
+class TokenOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    
