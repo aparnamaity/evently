@@ -1,0 +1,85 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import * as authApi from '../api/auth';
+import { USE_MOCK } from '../api/client';
+import { getToken } from '../utils/tokenStorage';
+
+const AuthContext = createContext(null);
+
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    async function hydrate() {
+      try {
+        const token = getToken();
+        if (token) {
+          const me = await authApi.getMe();
+          if (active) setUser(me);
+        } else if (USE_MOCK) {
+          // Auto-sign in as customer in mock mode so Ticket & Checkout previews feel seamless,
+          // while still allowing logout or role-switching to Organizer / Admin.
+          const demo = await authApi.switchMockRole('customer');
+          if (active) setUser(demo);
+        }
+      } catch {
+        if (active) setUser(null);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    hydrate();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const login = useCallback(async (credentials) => {
+    const res = await authApi.login(credentials);
+    const me = res?.user || (await authApi.getMe());
+    setUser(me);
+    return me;
+  }, []);
+
+  const signup = useCallback(async (payload) => {
+    const res = await authApi.signup(payload);
+    const me = res?.user || (await authApi.getMe());
+    setUser(me);
+    return me;
+  }, []);
+
+  const logout = useCallback(() => {
+    authApi.logout();
+    setUser(null);
+  }, []);
+
+  const switchRole = useCallback(async (role) => {
+    if (!USE_MOCK) return null;
+    const nextUser = await authApi.switchMockRole(role);
+    setUser(nextUser);
+    return nextUser;
+  }, []);
+
+  const value = useMemo(
+    () => ({
+      user,
+      loading,
+      isAuthenticated: Boolean(user),
+      login,
+      signup,
+      logout,
+      switchRole,
+      isMockMode: USE_MOCK,
+    }),
+    [user, loading, login, signup, logout, switchRole]
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used within AuthProvider');
+  return ctx;
+}

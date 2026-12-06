@@ -1,0 +1,103 @@
+/**
+ * api/auth.js
+ * -----------
+ * Authentication endpoints (planned in Phase 3+ of backend).
+ * In mock mode, supports email/password login, signup, and instant role switching.
+ */
+import { request, USE_MOCK } from './client';
+import { mockDelay, mockStore } from '../mock/store';
+import {
+  clearToken,
+  getStoredMockUser,
+  getToken,
+  setStoredMockUser,
+  setToken,
+} from '../utils/tokenStorage';
+
+export async function login({ email, password }) {
+  if (USE_MOCK) {
+    await mockDelay();
+    if (!email || !password) {
+      throw new Error('Please enter both email and password.');
+    }
+    const lower = email.toLowerCase();
+    let role = 'customer';
+    if (lower.includes('organizer')) role = 'organizer';
+    if (lower.includes('admin')) role = 'admin';
+
+    const user = {
+      ...mockStore.usersByRole[role],
+      email,
+    };
+    const fakeToken = `mock-jwt-${role}-${Date.now()}`;
+    setToken(fakeToken);
+    setStoredMockUser(user);
+    return { access_token: fakeToken, token_type: 'bearer', user };
+  }
+
+  // TODO(CONNECT): POST /auth/login
+  const data = await request('/auth/login', {
+    method: 'POST',
+    body: { email, password },
+  });
+  if (data?.access_token) setToken(data.access_token);
+  return data;
+}
+
+export async function signup({ name, email, password, role = 'customer' }) {
+  if (USE_MOCK) {
+    await mockDelay();
+    if (!name || !email || !password) {
+      throw new Error('All fields are required to create an account.');
+    }
+    const user = {
+      id: Date.now(),
+      name,
+      email,
+      role,
+    };
+    const fakeToken = `mock-jwt-${role}-${Date.now()}`;
+    setToken(fakeToken);
+    setStoredMockUser(user);
+    return { access_token: fakeToken, token_type: 'bearer', user };
+  }
+
+  // TODO(CONNECT): POST /auth/signup
+  const data = await request('/auth/signup', {
+    method: 'POST',
+    body: { name, email, password, role },
+  });
+  if (data?.access_token) setToken(data.access_token);
+  return data;
+}
+
+export async function getMe() {
+  if (USE_MOCK) {
+    await mockDelay(200, 320);
+    const token = getToken();
+    if (!token) return null;
+    const stored = getStoredMockUser();
+    if (stored) return stored;
+    return mockStore.usersByRole.customer;
+  }
+
+  // TODO(CONNECT): GET /auth/me
+  return request('/auth/me');
+}
+
+export function logout() {
+  clearToken();
+}
+
+/**
+ * Mock-only helper so the user can test Customer / Organizer / Admin dashboards
+ * directly from the navbar role switcher without logging out & back in.
+ */
+export async function switchMockRole(role) {
+  await mockDelay(180, 260);
+  const user = mockStore.usersByRole[role] || mockStore.usersByRole.customer;
+  const fakeToken = `mock-jwt-${role}-${Date.now()}`;
+  setToken(fakeToken);
+  setStoredMockUser(user);
+  return user;
+}
