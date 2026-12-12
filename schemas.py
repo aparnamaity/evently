@@ -54,4 +54,42 @@ class UserOut(BaseModel):
 class TokenOut(BaseModel):
     access_token: str
     token_type: str = "bearer"
-    
+
+class BookingItemIn(BaseModel):
+    ticket_type_id: int
+    quantity: int = Field(ge=1, le=6)
+
+class BookingCreate(BaseModel):
+    event_id: int
+    items: List[BookingItemIn] = Field(min_length=1)
+
+class TicketTypeBrief(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    name: str
+    price: int
+
+class EventBrief(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    title: str
+    city: str
+    venue: str
+    event_date: datetime
+    poster_url: Optional[str] = None
+
+class BookingTicketOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    ticket_code: str
+    is_used: bool
+    ticket_type: TicketTypeBrief
+
+class BookingOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    status: str
+    total_amount: int
+    created_at: datetime
+    event: EventBrief
+    tickets: List[BookingTicketOut] = []
