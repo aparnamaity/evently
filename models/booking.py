@@ -1,7 +1,7 @@
 from sqlalchemy import Column, Integer, String, DateTime, ForeignKey
 from sqlalchemy import func
 from database import Base
-
+from sqlalchemy.orm import relationship
 class Booking(Base):
     __tablename__  = "bookings"
     id = Column(Integer, primary_key=True)
@@ -10,7 +10,8 @@ class Booking(Base):
     total_amount = Column(Integer)
     status = Column(String, default="pending")
     created_at = Column(DateTime, server_default=func.nonw())
-
+    tickets = relationship("BookingTicket", back_populates="booking")
+    event = relationship("Event")
 class Payment(Base):
     __tablename__  = "payments"
     id = Column(Integer, primary_key=True)
