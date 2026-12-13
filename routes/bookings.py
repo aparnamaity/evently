@@ -1,5 +1,5 @@
 from typing import List
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from database import get_db
 from deps import get_current_user
@@ -25,9 +25,18 @@ def my_bookings(db: Session = Depends(get_db),
             .order_by(Booking.created_at.desc())
             .all())
 
+@router.get("/{booking_id}", response_model=schemas.BookingOut)
+def get_booking(booking_id: int,
+                db: Session = Depends(get_db),
+                user=Depends(get_current_user)):
+    booking = db.get(Booking, booking_id)
+    if not booking or booking.user_id != user.id:
+        raise HTTPException(404, "Booking not found")
+    return booking
 
 @router.delete("/{booking_id}", response_model=schemas.BookingOut)
 def cancel(booking_id: int,
            db: Session = Depends(get_db),
            user=Depends(get_current_user)):
     return booking_service.cancel_booking(db, user, booking_id)
+
