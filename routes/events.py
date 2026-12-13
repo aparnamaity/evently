@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from database import get_db
 from models.event import Event, TicketType
 from deps import require_role
+from services import event_service
 import schemas
 
 router = APIRouter(prefix="/events", tags=["Events"])
@@ -77,3 +78,26 @@ def create_event(data: schemas.EventCreate,
     db.commit()
     db.refresh(event)
     return event
+
+@router.put("/{event_id}", response_model=schemas.EventOut)
+def update_event(event_id: int,
+                 data: schemas.EventUpdate,
+                 db: Session = Depends(get_db),
+                 user=Depends(require_role("organizer", "admin"))):
+    event = event_service.get_owned_event(db, user, event_id)
+    if event.status == "cancelled":
+        raise HTTPException(400, "A cancelled event cannot be edited")
+
+    for field, value in data.model_dump(exclude_unset=True).items():
+        setattr(event, field, value)
+
+    db.commit()
+    db.refresh(event)
+    return event
+
+
+@router.delete("/{event_id}")
+def delete_event(event_id: int,
+                 db: Session = Depends(get_db),
+                 user=Depends(require_role("organizer", "admin"))):
+    return event_service.remove_event(db, user, event_id)
