@@ -62,7 +62,7 @@ def create_event(data: schemas.EventCreate,
     event = Event(
         **data.model_dump(exclude={"ticket_types"}),
         organizer_id = user.id,
-        status = "approved",
+        status = "approved" if user.role == "admin" else "pending"
     )
     db.add(event)
     db.flush()
