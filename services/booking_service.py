@@ -4,7 +4,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 from models.event import Event, TicketType
 from models.booking import Booking, Payment
-from models.tickets import BookingTickets
+from models.tickets import BookingTicket
 
 MAX_TICKETS_PER_BOOKING = 6
 
@@ -61,7 +61,7 @@ def create_booking(db: Session, user, data):
 
         for tt, qty in lines:
             for _ in range(qty):
-                db.add(BookingTickets(
+                db.add(BookingTicket(
                     booking_id=booking.id,
                     ticket_type_id=tt.id,
                     ticket_code=f"EVT-{secrets.token_hex(5).upper()}",

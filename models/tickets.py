@@ -1,7 +1,7 @@
 from sqlalchemy import Column, Integer, String, Boolean, ForeignKey
 from database import Base
 from sqlalchemy.orm import relationship
-class BookingTickets(Base):
+class BookingTicket(Base):
     __tablename__ = "booking_tickets"
     id = Column(Integer, primary_key=True)
     booking_id = Column(Integer, ForeignKey("bookings.id"))
