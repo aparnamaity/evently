@@ -93,3 +93,13 @@ class BookingOut(BaseModel):
     created_at: datetime
     event: EventBrief
     tickets: List[BookingTicketOut] = []
+
+class EventUpdate(BaseModel):
+    title: Optional[str]=None
+    artist: Optional[str]=None
+    category: Optional[str]=None
+    city: Optional[str]=None
+    venue: Optional[str]=None
+    event_date: Optional[datetime]=None
+    description: Optional[str]=None
+    poster_url: Optional[str]=None
