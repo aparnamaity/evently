@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Optional, List
+from typing import Optional, List, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 class TicketTypeCreate(BaseModel):
@@ -103,3 +103,20 @@ class EventUpdate(BaseModel):
     event_date: Optional[datetime]=None
     description: Optional[str]=None
     poster_url: Optional[str]=None
+
+class VerifyIn(BaseModel):
+    ticket_code: str
+    event_id: Optional[int] = None   # the event being checked at the gate
+
+class VerifyOut(BaseModel):
+    result: str    # valid | already_used | cancelled | wrong_event | invalid
+    message: str
+    attendee: Optional[str] = None
+    event: Optional[str] = None
+    category: Optional[str] = None
+
+class StatusIn(BaseModel):
+    status: Literal["approved", "rejected"]
+
+class RoleIn(BaseModel):
+    role: Literal["customer", "organizer", "admin"]
