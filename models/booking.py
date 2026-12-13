@@ -9,7 +9,7 @@ class Booking(Base):
     event_id = Column(Integer, ForeignKey("events.id"))
     total_amount = Column(Integer)
     status = Column(String, default="pending")
-    created_at = Column(DateTime, server_default=func.nonw())
+    created_at = Column(DateTime, server_default=func.now())
     tickets = relationship("BookingTicket", back_populates="booking")
     event = relationship("Event")
 class Payment(Base):
@@ -19,5 +19,5 @@ class Payment(Base):
     amount = Column(Integer)
     status = Column(String, default="pending")
     transaction_ref = Column(String)  
-    created_at = Column(DateTime, server_default=func.nonw())
+    created_at = Column(DateTime, server_default=func.now())
     
