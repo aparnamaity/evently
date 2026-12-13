@@ -3,7 +3,7 @@ from models import tickets
 from database import engine, Base
 from models import user
 from models import booking, event
-from routes import events, auth
+from routes import events, auth, bookings
 
 Base.metadata.create_all(bind=engine)
 
@@ -15,4 +15,6 @@ def read_root():
 
 app.include_router(events.router)
 app.include_router(auth.router)
+app.include_router(bookings.router)
+
 
