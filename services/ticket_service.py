@@ -25,8 +25,8 @@ def verify_ticket(db: Session, user, data: schemas.VerifyIn) -> schemas.VerifyOu
     booking = ticket.booking
     event = db.get(Event, booking.event_id)
 
-    # Organizers can only check tickets for their own events (admin: any)
-    if user.role != "admin" and event.organizer_id != user.id:
+    # Organizers can only check tickets for their own events
+    if event.organizer_id != user.id:
         return schemas.VerifyOut(
             status="invalid",
             result="invalid",

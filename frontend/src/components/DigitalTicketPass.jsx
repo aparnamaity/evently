@@ -127,36 +127,48 @@ export default function DigitalTicketPass({ ticket, booking }) {
           </div>
 
           {/* Metadata Strip: Attendee / Category / Seat / Booking ID */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-            <div className="px-2.5 py-2 rounded-xl bg-white/[0.06] border border-white/10 min-w-0">
-              <span className="text-[10px] uppercase tracking-wider text-slate-400 block">
+          <div className="grid grid-cols-2 gap-2.5 pt-1">
+            <div className="px-3 py-2 rounded-xl bg-white/[0.06] border border-white/10 min-w-0 overflow-hidden">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
                 Attendee
               </span>
-              <span className="text-xs font-semibold text-white truncate block">
+              <span
+                title={attendeeName}
+                className="text-xs font-semibold text-white truncate block mt-0.5"
+              >
                 {attendeeName}
               </span>
             </div>
-            <div className="px-2.5 py-2 rounded-xl bg-white/[0.06] border border-white/10 min-w-0">
-              <span className="text-[10px] uppercase tracking-wider text-slate-400 block">
+            <div className="px-3 py-2 rounded-xl bg-white/[0.06] border border-white/10 min-w-0 overflow-hidden">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
                 Category
               </span>
-              <span className="text-xs font-semibold text-white truncate block">
+              <span
+                title={ticket.ticket_type_name || ticket.ticket_type?.name || 'Standard'}
+                className="text-xs font-semibold text-white truncate block mt-0.5"
+              >
                 {ticket.ticket_type_name || ticket.ticket_type?.name || 'Standard'}
               </span>
             </div>
-            <div className="px-2.5 py-2 rounded-xl bg-brand-magenta/15 border border-brand-magenta/30 min-w-0">
-              <span className="text-[10px] uppercase tracking-wider text-pink-200 block">
+            <div className="px-3 py-2 rounded-xl bg-brand-magenta/15 border border-brand-magenta/30 min-w-0 overflow-hidden">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-pink-200 block">
                 Seat
               </span>
-              <span className="text-xs font-extrabold text-white truncate block">
+              <span
+                title={ticket.seat_label || 'GA'}
+                className="text-xs font-extrabold text-white truncate block mt-0.5"
+              >
                 {ticket.seat_label || 'GA'}
               </span>
             </div>
-            <div className="px-2.5 py-2 rounded-xl bg-white/[0.06] border border-white/10 min-w-0">
-              <span className="text-[10px] uppercase tracking-wider text-slate-400 block">
+            <div className="px-3 py-2 rounded-xl bg-white/[0.06] border border-white/10 min-w-0 overflow-hidden">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
                 Booking
               </span>
-              <span className="text-xs font-mono font-semibold text-white truncate block">
+              <span
+                title={`#${booking?.id}`}
+                className="text-xs font-mono font-semibold text-white truncate block mt-0.5"
+              >
                 #{booking?.id}
               </span>
             </div>

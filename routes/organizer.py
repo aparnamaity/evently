@@ -12,7 +12,7 @@ from services import event_service, ticket_service
 import schemas
 
 router = APIRouter(prefix="/organizer", tags=["Organizer"])
-organizer_only = require_role("organizer", "admin")
+organizer_only = require_role("organizer")
 
 
 @router.get("/dashboard")
@@ -20,10 +20,12 @@ def organizer_dashboard(
     db: Session = Depends(get_db),
     user=Depends(organizer_only),
 ):
-    events_q = db.query(Event)
-    if user.role != "admin":
-        events_q = events_q.filter(Event.organizer_id == user.id)
-    events = events_q.order_by(Event.event_date).all()
+    events = (
+        db.query(Event)
+        .filter(Event.organizer_id == user.id)
+        .order_by(Event.event_date)
+        .all()
+    )
     event_ids = [ev.id for ev in events]
 
     category_totals = {}

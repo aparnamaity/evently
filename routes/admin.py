@@ -6,8 +6,9 @@ from deps import require_role
 from models.booking import Booking
 from models.event import Event
 from models.seat import VenueSeat
+from models.tickets import BookingTicket
 from models.user import User
-from services import seat_service
+from services import booking_service, seat_service
 import schemas
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
@@ -35,32 +36,90 @@ def admin_dashboard(
     all_events_out = [schemas.EventOut.model_validate(e).model_dump() for e in events]
 
     city_counts = {}
+    sales_by_category = {}
     for ev in events:
         city_name = ev.city or "Other"
         city_counts[city_name] = city_counts.get(city_name, 0) + 1
+        for t in ev.ticket_types or []:
+            sold = max(0, (t.total_quantity or 0) - (t.available_quantity or 0))
+            rev = sold * (t.price or 0)
+            bucket = sales_by_category.setdefault(t.name, {"sold": 0, "revenue": 0})
+            bucket["sold"] += sold
+            bucket["revenue"] += rev
+
     city_breakdown = [
         {"city": city, "count": count}
         for city, count in sorted(city_counts.items(), key=lambda x: -x[1])
     ]
 
-    recent_bookings = []
-    for b in bookings[:15]:
-        seats_list = [t.seat_label for t in (b.tickets or []) if t.seat_label]
-        recent_bookings.append(
+    # Organizer performance summary (read-only)
+    organizers_out = []
+    for u in users:
+        if u.role == "organizer":
+            org_events = [e for e in events if e.organizer_id == u.id]
+            org_sold = 0
+            org_rev = 0
+            for ev in org_events:
+                for t in ev.ticket_types or []:
+                    sold = max(0, (t.total_quantity or 0) - (t.available_quantity or 0))
+                    org_sold += sold
+                    org_rev += sold * (t.price or 0)
+            organizers_out.append(
+                {
+                    "id": u.id,
+                    "name": u.name,
+                    "email": u.email,
+                    "total_events": len(org_events),
+                    "approved_events": sum(1 for e in org_events if e.status == "approved"),
+                    "pending_events": sum(1 for e in org_events if e.status == "pending"),
+                    "tickets_sold": org_sold,
+                    "total_revenue": org_rev,
+                }
+            )
+
+    # Full read-only booking list with ticket & QR metadata
+    recent_bookings = [
+        booking_service.serialize_booking(b).model_dump()
+        for b in bookings[:50]
+    ]
+    # Also attach compact `seats` helper array for quick table rendering
+    for b_out in recent_bookings:
+        b_out["ticket_count"] = len(b_out.get("tickets") or [])
+        b_out["seats"] = [
+            t.get("seat_label") for t in (b_out.get("tickets") or []) if t.get("seat_label")
+        ]
+
+    # Read-only attendee check-in roster across all events
+    attendee_rows = (
+        db.query(BookingTicket, Booking, User, Event)
+        .join(Booking, BookingTicket.booking_id == Booking.id)
+        .join(User, Booking.user_id == User.id)
+        .join(Event, Booking.event_id == Event.id)
+        .order_by(Booking.created_at.desc())
+        .all()
+    )
+    attendees_out = []
+    checked_in_count = 0
+    for t, b, u, ev in attendee_rows:
+        if b.status == "confirmed" and t.is_used:
+            checked_in_count += 1
+        attendees_out.append(
             {
-                "id": b.id,
-                "event_id": b.event_id,
-                "event_title": b.event.title if b.event else "Event",
-                "attendee_name": b.attendee_name or (b.user.name if b.user else "Guest"),
-                "attendee_email": b.attendee_email or (b.user.email if b.user else ""),
-                "booking_mode": b.booking_mode or "quick",
-                "ticket_count": len(b.tickets or []),
-                "seats": seats_list,
-                "total_amount": b.total_amount,
-                "status": b.status,
-                "created_at": b.created_at,
+                "id": t.id,
+                "booking_id": b.id,
+                "booking_status": b.status,
+                "attendee_name": b.attendee_name or u.name,
+                "attendee_email": b.attendee_email or u.email,
+                "event_id": ev.id,
+                "event_title": ev.title,
+                "ticket_type": t.ticket_type.name if t.ticket_type else "Standard",
+                "seat_label": t.seat_label or "GA",
+                "ticket_code": t.ticket_code,
+                "is_used": bool(t.is_used),
             }
         )
+
+    total_tickets_sold = sum(v["sold"] for v in sales_by_category.values())
 
     return {
         "stats": {
@@ -70,7 +129,10 @@ def admin_dashboard(
             "rejected_count": sum(1 for e in events if e.status == "rejected"),
             "platform_gmv": platform_gmv,
             "total_users": len(users),
+            "total_organizers": len(organizers_out),
             "total_bookings": len(confirmed_bookings),
+            "total_tickets_sold": total_tickets_sold,
+            "checked_in_count": checked_in_count,
         },
         "seat_stats": {
             "total": len(seats),
@@ -79,11 +141,17 @@ def admin_dashboard(
             "booked": sum(1 for s in seats if s.status == "booked"),
             "blocked": sum(1 for s in seats if s.status == "blocked"),
         },
+        "sales_by_category": [
+            {"name": name, "sold": info["sold"], "revenue": info["revenue"]}
+            for name, info in sales_by_category.items()
+        ],
         "city_breakdown": city_breakdown,
         "pending_events": pending_events,
         "all_events": all_events_out,
+        "organizers": organizers_out,
         "users": [schemas.UserOut.model_validate(u).model_dump() for u in users],
         "recent_bookings": recent_bookings,
+        "attendees": attendees_out,
     }
 
 
@@ -115,7 +183,11 @@ def get_admin_event_details(
     tier_inventory = []
     for tt in event.ticket_types or []:
         sec = sections_by_tid.get(tt.id)
-        total_qty = tt.total_quantity if tt.total_quantity is not None else (sec.total_seats if sec else tt.available_quantity)
+        total_qty = (
+            tt.total_quantity
+            if tt.total_quantity is not None
+            else (sec.total_seats if sec else tt.available_quantity)
+        )
         avail_qty = tt.available_quantity or 0
         tier_inventory.append(
             {
@@ -142,6 +214,30 @@ def get_admin_event_details(
         "blocked": sum(1 for s in seats if s.status == "blocked"),
     }
 
+    # Read-only attendee check-in list for this event
+    att_rows = (
+        db.query(BookingTicket, Booking, User)
+        .join(Booking, BookingTicket.booking_id == Booking.id)
+        .join(User, Booking.user_id == User.id)
+        .filter(Booking.event_id == event_id)
+        .order_by(Booking.created_at.desc())
+        .all()
+    )
+    event_attendees = [
+        {
+            "id": t.id,
+            "booking_id": b.id,
+            "booking_status": b.status,
+            "attendee_name": b.attendee_name or u.name,
+            "attendee_email": b.attendee_email or u.email,
+            "ticket_type": t.ticket_type.name if t.ticket_type else "Standard",
+            "seat_label": t.seat_label or "GA",
+            "ticket_code": t.ticket_code,
+            "is_used": bool(t.is_used),
+        }
+        for t, b, u in att_rows
+    ]
+
     ev_out = schemas.EventOut.model_validate(event).model_dump()
     ev_out["organizer"] = {
         "id": event.organizer.id if event.organizer else event.organizer_id,
@@ -150,6 +246,8 @@ def get_admin_event_details(
     }
     ev_out["tier_inventory"] = tier_inventory
     ev_out["seat_stats"] = seat_stats
+    ev_out["venue_layout"] = layout_data.model_dump()
+    ev_out["event_attendees"] = event_attendees
     return ev_out
 
 

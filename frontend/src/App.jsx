@@ -52,7 +52,7 @@ export default function App() {
                   <Route
                     path="/organizer"
                     element={
-                      <ProtectedRoute allowedRoles={['organizer', 'admin']}>
+                      <ProtectedRoute allowedRoles={['organizer']}>
                         <OrganizerDashboardPage />
                       </ProtectedRoute>
                     }

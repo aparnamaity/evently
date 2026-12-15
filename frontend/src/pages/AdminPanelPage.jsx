@@ -8,16 +8,20 @@ import {
   Clock,
   Eye,
   IndianRupee,
+  Lock,
   Mail,
   MapPin,
+  QrCode,
   Search,
   ShieldCheck,
   Sparkles,
   Ticket,
   User,
+  UserCheck,
   Users,
   X,
 } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 import {
   getAdminEventDetails,
   getAdminOverview,
@@ -38,8 +42,9 @@ import { EmptyState, ErrorState } from '../components/States';
 
 const TABS = [
   { id: 'overview', label: 'Overview & Approvals', icon: BarChart3 },
-  { id: 'events', label: 'Events Moderation', icon: Sparkles },
-  { id: 'bookings', label: 'Bookings', icon: Ticket },
+  { id: 'events', label: 'Events & Seat Maps', icon: Sparkles },
+  { id: 'bookings', label: 'Bookings & Tickets', icon: Ticket },
+  { id: 'attendees', label: 'Attendee Check-In', icon: UserCheck },
   { id: 'users', label: 'Users & Organizers', icon: Users },
 ];
 
@@ -53,10 +58,13 @@ export default function AdminPanelPage() {
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState('overview');
 
-  // Selected event detail inspection
+  // Selected event detail inspection (includes read-only seat layout & event attendees)
   const [selectedEventDetail, setSelectedEventDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
+
+  // Selected booking ticket QR inspection modal (read-only)
+  const [inspectBooking, setInspectBooking] = useState(null);
 
   const [busyId, setBusyId] = useState(null);
   const [roleBusyId, setRoleBusyId] = useState(null);
@@ -64,6 +72,9 @@ export default function AdminPanelPage() {
   // Filters
   const [eventSearch, setEventSearch] = useState('');
   const [eventStatusFilter, setEventStatusFilter] = useState('all');
+  const [bookingSearch, setBookingSearch] = useState('');
+  const [attendeeSearch, setAttendeeSearch] = useState('');
+  const [attendeeStatusFilter, setAttendeeStatusFilter] = useState('all');
   const [userSearch, setUserSearch] = useState('');
   const [userRoleFilter, setUserRoleFilter] = useState('all');
 
@@ -144,12 +155,39 @@ export default function AdminPanelPage() {
     return list.filter((ev) => {
       if (eventStatusFilter !== 'all' && ev.status !== eventStatusFilter) return false;
       if (q) {
-        const hay = `${ev.title} ${ev.artist || ''} ${ev.city} ${ev.category}`.toLowerCase();
+        const hay = `${ev.title} ${ev.artist || ''} ${ev.city} ${ev.category} ${ev.organizer_name || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
   }, [overview, eventSearch, eventStatusFilter]);
+
+  const filteredBookings = useMemo(() => {
+    const list = overview?.recent_bookings || [];
+    const q = bookingSearch.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((b) =>
+      `${b.id} ${b.event_title || ''} ${b.attendee_name || ''} ${b.attendee_email || ''} ${(b.seats || []).join(' ')} ${b.transaction_ref || ''}`
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [overview, bookingSearch]);
+
+  const filteredAttendees = useMemo(() => {
+    const list = overview?.attendees || [];
+    const q = attendeeSearch.trim().toLowerCase();
+    return list.filter((a) => {
+      if (attendeeStatusFilter === 'checked_in' && !a.is_used) return false;
+      if (attendeeStatusFilter === 'pending' && (a.is_used || a.booking_status !== 'confirmed')) {
+        return false;
+      }
+      if (q) {
+        const hay = `${a.attendee_name} ${a.attendee_email} ${a.ticket_code} ${a.event_title} ${a.seat_label || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [overview, attendeeSearch, attendeeStatusFilter]);
 
   const filteredUsers = useMemo(() => {
     const list = overview?.users || [];
@@ -188,18 +226,29 @@ export default function AdminPanelPage() {
   const {
     stats,
     city_breakdown = [],
+    sales_by_category = [],
     pending_events = [],
     seat_stats = {},
-    recent_bookings = [],
+    organizers = [],
     users = [],
   } = overview;
   const maxCityCount = Math.max(1, ...city_breakdown.map((c) => c.count));
+  const maxCatRev = Math.max(1, ...sales_by_category.map((c) => c.revenue));
 
-  // Admin Event Detail Inspection View
+  // Admin Event Detail Inspection View (Read-Only Organizer Data + Approve/Reject Actions)
   if (detailLoading || selectedEventDetail || detailError) {
     const ev = selectedEventDetail;
     const tiers = ev?.tier_inventory || [];
     const evSeats = ev?.seat_stats || { total: 0, available: 0, held: 0, booked: 0, blocked: 0 };
+    const layoutSeats = ev?.venue_layout?.seats || [];
+    const eventAttendees = ev?.event_attendees || [];
+
+    // Group seats by row for compact read-only seat map preview
+    const rowsByLabel = layoutSeats.reduce((acc, s) => {
+      if (!acc[s.row_label]) acc[s.row_label] = [];
+      acc[s.row_label].push(s);
+      return acc;
+    }, {});
 
     return (
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-20 space-y-6">
@@ -214,7 +263,7 @@ export default function AdminPanelPage() {
             className="btn-secondary !min-h-[42px] text-sm"
           >
             <ArrowLeft className="w-4 h-4" />
-            Back to {activeTab === 'overview' ? 'Pending Approvals' : 'Events Moderation'}
+            Back to {activeTab === 'overview' ? 'Pending Approvals' : 'Events & Seat Maps'}
           </button>
 
           {ev && ev.status !== 'cancelled' && (
@@ -261,12 +310,10 @@ export default function AdminPanelPage() {
         ) : ev ? (
           <div className="space-y-6">
             <div className="glass-card p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              {/* Poster */}
               <div className="lg:col-span-4 aspect-[3/4] rounded-2xl overflow-hidden border border-white/15 bg-navy-950">
                 <EventPoster event={ev} size="lg" eager />
               </div>
 
-              {/* Event Metadata & Organizer Details */}
               <div className="lg:col-span-8 space-y-5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span
@@ -285,7 +332,9 @@ export default function AdminPanelPage() {
                   <span className="px-3 py-1 rounded-full text-xs font-semibold bg-white/10 text-slate-200 border border-white/15">
                     {ev.category}
                   </span>
-                  <span className="text-xs font-mono text-slate-400">Event #{ev.id}</span>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-indigo-500/15 border border-indigo-400/30 text-indigo-200">
+                    <Lock className="w-3 h-3" /> Read-Only Event Inspection
+                  </span>
                 </div>
 
                 <div>
@@ -329,7 +378,7 @@ export default function AdminPanelPage() {
                       <User className="w-5 h-5" />
                     </div>
                     <div>
-                      <span className="text-xs text-slate-400 block">Submitted by Organizer</span>
+                      <span className="text-xs text-slate-400 block">Organizer</span>
                       <span className="font-semibold text-white">
                         {ev.organizer?.name || ev.organizer_name || 'Evently Organizer'}
                       </span>
@@ -354,15 +403,15 @@ export default function AdminPanelPage() {
               </div>
             </div>
 
-            {/* Configured Ticket Tiers & Live Seat Inventory */}
+            {/* Configured Ticket Tiers & Inventory (Read-Only) */}
             <div className="glass-card p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="font-display font-bold text-xl text-white">
-                    Configured Ticket Tiers &amp; Seat Inventory
+                    Ticket Tiers &amp; Seat Inventory
                   </h2>
                   <p className="text-xs text-slate-400">
-                    Exact categories, prices, and quantities configured by the organizer
+                    Read-only view of organizer-configured prices and live seat stock
                   </p>
                 </div>
                 {evSeats.total > 0 && (
@@ -416,6 +465,124 @@ export default function AdminPanelPage() {
                 </table>
               </div>
             </div>
+
+            {/* Read-Only Seat Layout Preview */}
+            {layoutSeats.length > 0 && (
+              <div className="glass-card p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Armchair className="w-5 h-5 text-brand-magenta" />
+                    <h2 className="font-display font-bold text-xl text-white">
+                      Venue Seat Layout (Read-Only)
+                    </h2>
+                  </div>
+                  <div className="flex flex-wrap gap-3 text-xs text-slate-300">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-3 h-3 rounded bg-emerald-500/40 border border-emerald-400" />
+                      Available
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-3 h-3 rounded bg-amber-400/40 border border-amber-400" />
+                      Held
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-3 h-3 rounded bg-rose-500/50 border border-rose-400" />
+                      Booked
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-3 h-3 rounded bg-slate-600/60 border border-slate-500" />
+                      Blocked
+                    </span>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto rounded-2xl bg-surface-950/75 border border-white/10 p-4 space-y-1.5">
+                  <div className="text-center text-[10px] font-bold uppercase tracking-[0.25em] text-brand-fuchsia pb-2">
+                    {ev.venue_layout?.stage_label || 'STAGE'}
+                  </div>
+                  {Object.entries(rowsByLabel).map(([rowLabel, rowSeats]) => (
+                    <div key={rowLabel} className="flex items-center justify-center gap-1 min-w-max">
+                      <span className="w-6 text-[10px] font-bold text-slate-400 text-right mr-1">
+                        {rowLabel}
+                      </span>
+                      {rowSeats.map((s) => {
+                        const cls =
+                          s.status === 'booked'
+                            ? 'bg-rose-600/40 border-rose-500/60 text-rose-200'
+                            : s.status === 'held'
+                            ? 'bg-amber-400/30 border-amber-400 text-amber-100'
+                            : s.status === 'blocked'
+                            ? 'bg-slate-700/60 border-slate-600 text-slate-400'
+                            : 'bg-emerald-500/25 border-emerald-400/70 text-emerald-100';
+                        return (
+                          <span
+                            key={s.id}
+                            title={`${s.seat_code} · ${s.tier_name} · ${formatINR(s.price)} (${s.status})`}
+                            className={`w-6 h-6 rounded border text-[9px] font-semibold inline-flex items-center justify-center ${cls}`}
+                          >
+                            {s.seat_number}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Read-Only Event Attendees */}
+            <div className="glass-card p-6 space-y-4">
+              <h2 className="font-display font-bold text-xl text-white">
+                Event Attendees &amp; Check-In ({eventAttendees.length})
+              </h2>
+              {eventAttendees.length === 0 ? (
+                <p className="text-sm text-slate-400">No attendees booked for this event yet.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs sm:text-sm">
+                    <thead>
+                      <tr className="border-b border-white/10 text-xs uppercase text-slate-400">
+                        <th className="py-2.5 pr-3">Attendee</th>
+                        <th className="py-2.5 pr-3">Tier / Seat</th>
+                        <th className="py-2.5 pr-3">Ticket Code</th>
+                        <th className="py-2.5">Check-In</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/5">
+                      {eventAttendees.map((att) => (
+                        <tr key={att.id}>
+                          <td className="py-2.5 pr-3">
+                            <div className="font-semibold text-white">{att.attendee_name}</div>
+                            <div className="text-xs text-slate-400">{att.attendee_email}</div>
+                          </td>
+                          <td className="py-2.5 pr-3 text-slate-200">
+                            {att.ticket_type} · <strong>{att.seat_label}</strong>
+                          </td>
+                          <td className="py-2.5 pr-3 font-mono text-xs text-brand-fuchsia">
+                            {att.ticket_code}
+                          </td>
+                          <td className="py-2.5">
+                            {att.booking_status === 'cancelled' ? (
+                              <span className="px-2 py-0.5 rounded-full text-[11px] bg-rose-500/20 text-rose-300">
+                                Cancelled
+                              </span>
+                            ) : att.is_used ? (
+                              <span className="px-2 py-0.5 rounded-full text-[11px] bg-emerald-500/20 text-emerald-300">
+                                Checked in
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-full text-[11px] bg-amber-500/20 text-amber-300">
+                                Pending
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
           </div>
         ) : null}
       </div>
@@ -424,18 +591,24 @@ export default function AdminPanelPage() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-20 space-y-6">
-      <div>
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-emerald-400">
-          <ShieldCheck className="w-4 h-4" /> Platform Governance
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-emerald-400">
+            <ShieldCheck className="w-4 h-4" /> Platform Governance
+          </span>
+          <h1 className="font-display font-extrabold text-3xl text-white mt-1">Admin Dashboard</h1>
+        </div>
+        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#101B3D]/70 border border-white/10 text-xs text-slate-300">
+          <Lock className="w-3.5 h-3.5 text-brand-violet" />
+          Organizer data is Read-Only · Moderation enabled
         </span>
-        <h1 className="font-display font-extrabold text-3xl text-white mt-1">Admin Dashboard</h1>
       </div>
 
       {/* Platform Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[
           { label: 'Platform GMV', value: formatINR(stats.platform_gmv), icon: IndianRupee },
-          { label: 'Total Users', value: (stats.total_users || 0).toLocaleString('en-IN'), icon: Users },
+          { label: 'Tickets Sold', value: (stats.total_tickets_sold || 0).toLocaleString('en-IN'), icon: Ticket },
           { label: 'Approved Events', value: stats.approved_count, icon: Sparkles },
           { label: 'Pending Review', value: stats.pending_count, icon: Calendar },
         ].map((item) => {
@@ -468,6 +641,8 @@ export default function AdminPanelPage() {
               ? pending_events.length
               : tab.id === 'users'
               ? users.length
+              : tab.id === 'attendees'
+              ? (overview.attendees || []).length
               : null;
           return (
             <button
@@ -506,10 +681,10 @@ export default function AdminPanelPage() {
                 <Armchair className="w-5 h-5 text-brand-magenta" />
                 <div>
                   <h2 className="font-display font-bold text-base text-white">
-                    Platform Venue Seat Inventory
+                    Platform Venue Seat Inventory (Read-Only)
                   </h2>
                   <p className="text-xs text-slate-400">
-                    Across all {stats.total_events} event venue layouts
+                    Across all {stats.total_events} event venue layouts · {stats.checked_in_count || 0} attendees checked in
                   </p>
                 </div>
               </div>
@@ -616,39 +791,79 @@ export default function AdminPanelPage() {
               )}
             </section>
 
-            <section className="lg:col-span-5 glass-card p-6 space-y-4">
-              <h2 className="font-display font-bold text-xl text-white">Events by City</h2>
-              <div className="space-y-3.5">
-                {city_breakdown.map((c) => {
-                  const pct = Math.round((c.count / maxCityCount) * 100);
-                  return (
-                    <div key={c.city} className="space-y-1">
-                      <div className="flex justify-between text-sm">
-                        <span className="text-slate-200 font-medium">{c.city}</span>
-                        <span className="text-white font-bold">{c.count}</span>
+            {/* Analytics Column: Revenue by Tier + Events by City */}
+            <div className="lg:col-span-5 space-y-6">
+              <section className="glass-card p-6 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-display font-bold text-xl text-white">
+                    Sales by Ticket Tier
+                  </h2>
+                  <span className="text-[11px] text-slate-400">Read-Only</span>
+                </div>
+                <div className="space-y-3">
+                  {sales_by_category.map((cat) => {
+                    const pct = Math.round((cat.revenue / maxCatRev) * 100);
+                    return (
+                      <div key={cat.name} className="space-y-1">
+                        <div className="flex justify-between text-xs sm:text-sm">
+                          <span className="text-slate-200 font-medium">
+                            {cat.name} <span className="text-slate-400">({cat.sold} sold)</span>
+                          </span>
+                          <span className="text-brand-fuchsia font-bold">
+                            {formatINR(cat.revenue)}
+                          </span>
+                        </div>
+                        <div className="h-2 rounded-full bg-white/10 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-brand-gradient"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
                       </div>
-                      <div className="h-2.5 rounded-full bg-white/10 overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-brand-gradient"
-                          style={{ width: `${pct}%` }}
-                        />
+                    );
+                  })}
+                </div>
+              </section>
+
+              <section className="glass-card p-6 space-y-4">
+                <h2 className="font-display font-bold text-xl text-white">Events by City</h2>
+                <div className="space-y-3">
+                  {city_breakdown.map((c) => {
+                    const pct = Math.round((c.count / maxCityCount) * 100);
+                    return (
+                      <div key={c.city} className="space-y-1">
+                        <div className="flex justify-between text-sm">
+                          <span className="text-slate-200 font-medium">{c.city}</span>
+                          <span className="text-white font-bold">{c.count}</span>
+                        </div>
+                        <div className="h-2 rounded-full bg-white/10 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-brand-gradient"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
+                    );
+                  })}
+                </div>
+              </section>
+            </div>
           </div>
         </div>
       )}
 
-      {/* TAB 2: All Events Moderation */}
+      {/* TAB 2: All Events Moderation & Seat Maps (Read-Only + Approve/Reject) */}
       {activeTab === 'events' && (
         <section className="glass-card p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <h2 className="font-display font-bold text-xl text-white">
-              All Platform Events ({filteredEvents.length})
-            </h2>
+            <div>
+              <h2 className="font-display font-bold text-xl text-white">
+                All Platform Events ({filteredEvents.length})
+              </h2>
+              <p className="text-xs text-slate-400">
+                Inspect any event&apos;s organizer details, ticket inventory, and live seat layout
+              </p>
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -656,7 +871,7 @@ export default function AdminPanelPage() {
                   type="search"
                   value={eventSearch}
                   onChange={(e) => setEventSearch(e.target.value)}
-                  placeholder="Search event, city..."
+                  placeholder="Search event, organizer, city..."
                   aria-label="Search platform events"
                   className="input-field pl-9 text-sm !min-h-[40px]"
                 />
@@ -704,7 +919,7 @@ export default function AdminPanelPage() {
                     <div className="min-w-0">
                       <div className="font-semibold text-white truncate">{ev.title}</div>
                       <div className="text-xs text-slate-400 truncate">
-                        {ev.city} · {ev.category} · {formatEventDate(ev.event_date)}
+                        {ev.city} · {ev.category} · {ev.organizer_name || 'Organizer'}
                       </div>
                     </div>
                   </div>
@@ -761,15 +976,34 @@ export default function AdminPanelPage() {
         </section>
       )}
 
-      {/* TAB 3: Recent Bookings */}
+      {/* TAB 3: Bookings & Tickets (Read-Only) */}
       {activeTab === 'bookings' && (
         <section className="glass-card p-6 space-y-4">
-          <h2 className="font-display font-bold text-xl text-white">
-            Recent Platform Bookings ({recent_bookings.length})
-          </h2>
-          {recent_bookings.length === 0 ? (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="font-display font-bold text-xl text-white">
+                Platform Bookings &amp; Tickets ({filteredBookings.length})
+              </h2>
+              <p className="text-xs text-slate-400">
+                Read-only booking records, payment mode, seat allocations, and QR codes
+              </p>
+            </div>
+            <div className="relative sm:w-72">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="search"
+                value={bookingSearch}
+                onChange={(e) => setBookingSearch(e.target.value)}
+                placeholder="Search booking #, event, attendee..."
+                aria-label="Search bookings"
+                className="input-field pl-9 text-sm !min-h-[40px]"
+              />
+            </div>
+          </div>
+
+          {filteredBookings.length === 0 ? (
             <EmptyState
-              title="No bookings yet"
+              title="No matching bookings"
               description="Customer bookings and seat assignments will appear here."
             />
           ) : (
@@ -782,17 +1016,18 @@ export default function AdminPanelPage() {
                     <th className="py-3 pr-3">Mode</th>
                     <th className="py-3 pr-3">Seats</th>
                     <th className="py-3 pr-3">Amount</th>
-                    <th className="py-3">Status</th>
+                    <th className="py-3 pr-3">Status</th>
+                    <th className="py-3">Tickets</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
-                  {recent_bookings.map((b) => (
+                  {filteredBookings.map((b) => (
                     <tr key={b.id} className="hover:bg-white/[0.03]">
                       <td className="py-3 pr-3">
                         <div className="font-semibold text-white">#{b.id}</div>
                         <div className="text-xs text-slate-400">{b.attendee_name}</div>
                       </td>
-                      <td className="py-3 pr-3 text-slate-200 max-w-[220px] truncate">
+                      <td className="py-3 pr-3 text-slate-200 max-w-[200px] truncate">
                         {b.event_title}
                       </td>
                       <td className="py-3 pr-3 capitalize text-slate-300">{b.booking_mode}</td>
@@ -802,7 +1037,7 @@ export default function AdminPanelPage() {
                       <td className="py-3 pr-3 font-semibold text-white">
                         {formatINR(b.total_amount)}
                       </td>
-                      <td className="py-3">
+                      <td className="py-3 pr-3">
                         <span
                           className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold capitalize ${
                             b.status === 'confirmed'
@@ -813,6 +1048,19 @@ export default function AdminPanelPage() {
                           {b.status}
                         </span>
                       </td>
+                      <td className="py-3">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playClick();
+                            setInspectBooking(b);
+                          }}
+                          className="min-h-[32px] px-2.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white inline-flex items-center gap-1"
+                        >
+                          <QrCode className="w-3.5 h-3.5 text-brand-magenta" />
+                          View ({b.ticket_count})
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -822,76 +1070,299 @@ export default function AdminPanelPage() {
         </section>
       )}
 
-      {/* TAB 4: Users & Organizers Management */}
-      {activeTab === 'users' && (
+      {/* TAB 4: Attendee Check-In Roster (Read-Only) */}
+      {activeTab === 'attendees' && (
         <section className="glass-card p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <h2 className="font-display font-bold text-xl text-white">
-              Users &amp; Organizers ({filteredUsers.length})
-            </h2>
+            <div>
+              <h2 className="font-display font-bold text-xl text-white">
+                Attendee Check-In Roster ({filteredAttendees.length})
+              </h2>
+              <p className="text-xs text-slate-400">
+                Read-only gate check-in status and ticket codes across all organizer events
+              </p>
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="search"
-                  value={userSearch}
-                  onChange={(e) => setUserSearch(e.target.value)}
-                  placeholder="Search name or email..."
-                  aria-label="Search users"
+                  value={attendeeSearch}
+                  onChange={(e) => setAttendeeSearch(e.target.value)}
+                  placeholder="Name, email, event, code..."
+                  aria-label="Search attendees"
                   className="input-field pl-9 text-sm !min-h-[40px]"
                 />
               </div>
               <select
-                value={userRoleFilter}
-                onChange={(e) => setUserRoleFilter(e.target.value)}
-                aria-label="Filter by role"
+                value={attendeeStatusFilter}
+                onChange={(e) => setAttendeeStatusFilter(e.target.value)}
+                aria-label="Filter attendee check-in status"
                 className="input-field !w-auto !min-h-[40px] text-sm"
               >
-                <option value="all" className="bg-surface-900">All roles</option>
-                <option value="customer" className="bg-surface-900">Customers</option>
-                <option value="organizer" className="bg-surface-900">Organizers</option>
-                <option value="admin" className="bg-surface-900">Admins</option>
+                <option value="all" className="bg-surface-900">All tickets</option>
+                <option value="pending" className="bg-surface-900">Pending entry</option>
+                <option value="checked_in" className="bg-surface-900">Checked in</option>
               </select>
             </div>
           </div>
 
-          {filteredUsers.length === 0 ? (
+          {filteredAttendees.length === 0 ? (
             <EmptyState
-              title="No matching users"
-              description="Try clearing your search or role filter."
+              title="No matching attendees"
+              description="No attendee tickets match your current filter."
             />
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {filteredUsers.map((u) => {
-                const isSelf = currentUser && currentUser.id === u.id;
-                return (
-                  <div
-                    key={u.id}
-                    className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 flex items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0">
-                      <div className="font-semibold text-sm text-white truncate">
-                        {u.name} {isSelf && <span className="text-xs text-brand-fuchsia">(You)</span>}
-                      </div>
-                      <div className="text-xs text-slate-400 truncate">{u.email}</div>
-                    </div>
-                    <select
-                      value={u.role}
-                      disabled={isSelf || roleBusyId === u.id}
-                      onChange={(e) => handleRoleChange(u.id, e.target.value)}
-                      aria-label={`Role for ${u.email}`}
-                      className="input-field !w-auto !min-h-[36px] !py-1 text-xs capitalize"
-                    >
-                      <option value="customer" className="bg-surface-900">customer</option>
-                      <option value="organizer" className="bg-surface-900">organizer</option>
-                      <option value="admin" className="bg-surface-900">admin</option>
-                    </select>
-                  </div>
-                );
-              })}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs sm:text-sm">
+                <thead>
+                  <tr className="border-b border-white/10 text-xs uppercase text-slate-400">
+                    <th className="py-3 pr-4">Attendee</th>
+                    <th className="py-3 pr-4">Event</th>
+                    <th className="py-3 pr-4">Tier / Seat</th>
+                    <th className="py-3 pr-4">Ticket Code</th>
+                    <th className="py-3">Check-In Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {filteredAttendees.map((att) => (
+                    <tr key={att.id} className="hover:bg-white/[0.03]">
+                      <td className="py-3 pr-4">
+                        <div className="font-semibold text-white">{att.attendee_name}</div>
+                        <div className="text-xs text-slate-400">{att.attendee_email}</div>
+                      </td>
+                      <td className="py-3 pr-4 text-slate-200 max-w-[220px] truncate">
+                        {att.event_title}
+                      </td>
+                      <td className="py-3 pr-4 text-slate-300">
+                        {att.ticket_type} · <strong className="text-white">{att.seat_label}</strong>
+                      </td>
+                      <td className="py-3 pr-4 font-mono text-xs text-brand-fuchsia">
+                        {att.ticket_code}
+                      </td>
+                      <td className="py-3">
+                        {att.booking_status === 'cancelled' ? (
+                          <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-500/20 text-rose-300">
+                            Cancelled
+                          </span>
+                        ) : att.is_used ? (
+                          <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300">
+                            Checked in
+                          </span>
+                        ) : (
+                          <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300">
+                            Pending
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </section>
+      )}
+
+      {/* TAB 5: Users & Organizers Overview + Role Management */}
+      {activeTab === 'users' && (
+        <div className="space-y-6">
+          {/* Organizer Performance Summary (Read-Only) */}
+          <section className="glass-card p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="font-display font-bold text-xl text-white">
+                  Organizer Summary ({organizers.length})
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Read-only overview of registered organizers, hosted events, and ticket sales
+                </p>
+              </div>
+              <span className="text-[11px] px-2.5 py-1 rounded-lg bg-white/5 text-slate-300 border border-white/10">
+                Read-Only
+              </span>
+            </div>
+
+            {organizers.length === 0 ? (
+              <p className="text-sm text-slate-400">No organizers registered yet.</p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {organizers.map((org) => (
+                  <div
+                    key={org.id}
+                    className="p-4 rounded-2xl bg-[#101B3D]/55 border border-white/10 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-bold text-white truncate">{org.name}</div>
+                        <div className="text-xs text-slate-400 truncate">{org.email}</div>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-brand-violet/20 text-brand-fuchsia">
+                        Organizer
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/10 text-xs">
+                      <div>
+                        <span className="text-slate-400 block">Events</span>
+                        <strong className="text-white">
+                          {org.total_events} ({org.approved_events} live)
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block">Sold</span>
+                        <strong className="text-white">{org.tickets_sold}</strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block">Revenue</span>
+                        <strong className="text-brand-fuchsia">
+                          {formatINR(org.total_revenue)}
+                        </strong>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* All Users Role Directory */}
+          <section className="glass-card p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <h2 className="font-display font-bold text-xl text-white">
+                All Registered Users ({filteredUsers.length})
+              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="search"
+                    value={userSearch}
+                    onChange={(e) => setUserSearch(e.target.value)}
+                    placeholder="Search name or email..."
+                    aria-label="Search users"
+                    className="input-field pl-9 text-sm !min-h-[40px]"
+                  />
+                </div>
+                <select
+                  value={userRoleFilter}
+                  onChange={(e) => setUserRoleFilter(e.target.value)}
+                  aria-label="Filter by role"
+                  className="input-field !w-auto !min-h-[40px] text-sm"
+                >
+                  <option value="all" className="bg-surface-900">All roles</option>
+                  <option value="customer" className="bg-surface-900">Customers</option>
+                  <option value="organizer" className="bg-surface-900">Organizers</option>
+                  <option value="admin" className="bg-surface-900">Admins</option>
+                </select>
+              </div>
+            </div>
+
+            {filteredUsers.length === 0 ? (
+              <EmptyState
+                title="No matching users"
+                description="Try clearing your search or role filter."
+              />
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {filteredUsers.map((u) => {
+                  const isSelf = currentUser && currentUser.id === u.id;
+                  return (
+                    <div
+                      key={u.id}
+                      className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-semibold text-sm text-white truncate">
+                          {u.name} {isSelf && <span className="text-xs text-brand-fuchsia">(You)</span>}
+                        </div>
+                        <div className="text-xs text-slate-400 truncate">{u.email}</div>
+                      </div>
+                      <select
+                        value={u.role}
+                        disabled={isSelf || roleBusyId === u.id}
+                        onChange={(e) => handleRoleChange(u.id, e.target.value)}
+                        aria-label={`Role for ${u.email}`}
+                        className="input-field !w-auto !min-h-[36px] !py-1 text-xs capitalize"
+                      >
+                        <option value="customer" className="bg-surface-900">customer</option>
+                        <option value="organizer" className="bg-surface-900">organizer</option>
+                        <option value="admin" className="bg-surface-900">admin</option>
+                      </select>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* Read-Only Booking Tickets & QR Modal */}
+      {inspectBooking && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Tickets for booking #${inspectBooking.id}`}
+        >
+          <div className="w-full max-w-lg glass-card p-6 space-y-4 max-h-[85vh] overflow-y-auto animate-fade-up">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div>
+                <span className="text-[11px] uppercase tracking-wider text-brand-fuchsia font-bold">
+                  Read-Only Ticket Inspection
+                </span>
+                <h3 className="font-display font-bold text-lg text-white">
+                  Booking #{inspectBooking.id} · {inspectBooking.event_title}
+                </h3>
+                <p className="text-xs text-slate-400">
+                  {inspectBooking.attendee_name} ({inspectBooking.attendee_email}) ·{' '}
+                  {inspectBooking.transaction_ref || 'Demo'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectBooking(null)}
+                aria-label="Close ticket modal"
+                className="min-h-[40px] min-w-[40px] rounded-xl bg-white/10 flex items-center justify-center text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {(inspectBooking.tickets || []).map((t) => (
+                <div
+                  key={t.id}
+                  className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="font-bold text-sm text-white">
+                      {t.ticket_type_name} · Seat {t.seat_label}
+                    </div>
+                    <div className="font-mono text-xs text-brand-fuchsia break-all">
+                      {t.ticket_code}
+                    </div>
+                    <div className="text-xs text-slate-400">
+                      {t.is_used ? 'Checked in' : 'Not yet scanned'}
+                    </div>
+                  </div>
+                  <div className="p-2 rounded-xl bg-white shrink-0">
+                    <QRCodeSVG
+                      value={JSON.stringify({
+                        booking_id: inspectBooking.id,
+                        ticket_code: t.ticket_code,
+                        event: inspectBooking.event_title,
+                        seat: t.seat_label,
+                      })}
+                      size={72}
+                      level="M"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

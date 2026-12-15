@@ -9,7 +9,7 @@ def get_owned_event(db: Session, user, event_id: int) -> Event:
     event = db.get(Event, event_id)
     if not event:
         raise HTTPException(404, "Event not found")
-    if user.role != "admin" and event.organizer_id != user.id:
+    if event.organizer_id != user.id:
         raise HTTPException(403, "You can only manage your own events")
     return event
 

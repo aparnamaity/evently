@@ -119,7 +119,7 @@ def release_event_seats(
 def create_event(
     data: schemas.EventCreate,
     db: Session = Depends(get_db),
-    user=Depends(require_role("organizer", "admin")),
+    user=Depends(require_role("organizer")),
 ):
     poster = (data.poster_url or "").strip() or default_poster_for_category(data.category)
     gallery = (
@@ -139,7 +139,7 @@ def create_event(
         poster_url=poster,
         gallery_urls=json.dumps(gallery),
         organizer_id=user.id,
-        status="approved" if user.role == "admin" else "pending",
+        status="pending",
     )
     db.add(event)
     db.flush()
@@ -168,7 +168,7 @@ def update_event(
     event_id: int,
     data: schemas.EventUpdate,
     db: Session = Depends(get_db),
-    user=Depends(require_role("organizer", "admin")),
+    user=Depends(require_role("organizer")),
 ):
     event = event_service.get_owned_event(db, user, event_id)
     if event.status == "cancelled":
@@ -190,6 +190,6 @@ def update_event(
 def delete_event(
     event_id: int,
     db: Session = Depends(get_db),
-    user=Depends(require_role("organizer", "admin")),
+    user=Depends(require_role("organizer")),
 ):
     return event_service.remove_event(db, user, event_id)
