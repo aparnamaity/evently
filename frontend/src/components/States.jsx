@@ -4,7 +4,7 @@ import { useSound } from '../hooks/useSound';
 export function EventCardSkeleton() {
   return (
     <div className="glass-card overflow-hidden animate-pulse">
-      <div className="aspect-[16/10] bg-white/10" />
+      <div className="aspect-[3/4] bg-white/10" />
       <div className="p-4 space-y-3">
         <div className="h-4 w-24 rounded-full bg-white/10" />
         <div className="h-5 w-4/5 rounded bg-white/15" />

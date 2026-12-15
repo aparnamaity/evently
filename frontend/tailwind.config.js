@@ -4,13 +4,19 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Core dark purple/indigo Evently palette
+        // Core dark purple/indigo Evently palette + subtle Deep Navy / Midnight Blue accents
         surface: {
           950: '#090514',
           900: '#100a24',
           850: '#160f30',
           800: '#1e1540',
           700: '#2b1f57',
+        },
+        navy: {
+          950: '#0B132B',
+          900: '#101B3D',
+          800: '#172554',
+          700: '#1E3A8A',
         },
         brand: {
           violet: '#8b5cf6',
@@ -41,12 +47,14 @@ export default {
       boxShadow: {
         glow: '0 0 32px -4px rgba(139, 92, 246, 0.35)',
         'glow-magenta': '0 0 32px -4px rgba(236, 72, 153, 0.45)',
+        'glow-navy': '0 10px 36px -6px rgba(16, 27, 61, 0.85)',
         glass: '0 8px 32px rgba(5, 2, 18, 0.55)',
       },
       backgroundImage: {
         'evently-radial':
-          'radial-gradient(circle at 15% 15%, rgba(139, 92, 246, 0.22), transparent 45%), radial-gradient(circle at 85% 20%, rgba(236, 72, 153, 0.18), transparent 40%), radial-gradient(circle at 50% 90%, rgba(99, 102, 241, 0.14), transparent 50%)',
+          'radial-gradient(circle at 15% 15%, rgba(139, 92, 246, 0.20), transparent 45%), radial-gradient(circle at 85% 20%, rgba(236, 72, 153, 0.16), transparent 40%), radial-gradient(circle at 50% 90%, rgba(23, 37, 84, 0.34), transparent 55%)',
         'brand-gradient': 'linear-gradient(135deg, #8b5cf6 0%, #ec4899 100%)',
+        'navy-violet': 'linear-gradient(135deg, #101B3D 0%, #172554 52%, #2a114b 100%)',
         'magenta-panel': 'linear-gradient(145deg, #be185d 0%, #db2777 50%, #9333ea 100%)',
       },
       keyframes: {

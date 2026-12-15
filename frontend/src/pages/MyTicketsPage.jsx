@@ -1,11 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { QRCodeSVG } from 'qrcode.react';
 import {
   Calendar,
   CheckCircle2,
   Clock,
-  Download,
   MapPin,
   Ticket,
   XCircle,
@@ -14,28 +12,9 @@ import { cancelBooking, getMyBookings } from '../api/bookings';
 import { useJourney } from '../context/JourneyContext';
 import { useSound } from '../hooks/useSound';
 import { formatEventDate, formatINR } from '../utils/formatters';
-import { downloadTicketPass } from '../utils/downloadTicket';
+import DigitalTicketPass from '../components/DigitalTicketPass';
 import EventPoster from '../components/EventPoster';
 import { EmptyState, ErrorState } from '../components/States';
-
-function getTicketStatusBadge(bookingStatus, isUsed) {
-  if (bookingStatus === 'cancelled') {
-    return {
-      label: 'Cancelled',
-      classes: 'bg-rose-500/20 text-rose-300 border-rose-500/30',
-    };
-  }
-  if (isUsed) {
-    return {
-      label: 'Used',
-      classes: 'bg-slate-500/25 text-slate-300 border-slate-400/30',
-    };
-  }
-  return {
-    label: 'Confirmed',
-    classes: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
-  };
-}
 
 export default function MyTicketsPage() {
   const navigate = useNavigate();
@@ -48,7 +27,6 @@ export default function MyTicketsPage() {
   const [cancellingId, setCancellingId] = useState(null);
   const [confirmCancelId, setConfirmCancelId] = useState(null);
   const [statusNote, setStatusNote] = useState('');
-  const qrRefs = useRef({});
 
   useEffect(() => {
     recordStep('/tickets', 'My Tickets');
@@ -91,16 +69,10 @@ export default function MyTicketsPage() {
     }
   };
 
-  // Flatten all tickets with booking metadata for stat cards & ticket grid
   const flatTickets = useMemo(() => {
     return bookings.flatMap((b) =>
       (b.tickets || []).map((t) => ({
         ...t,
-        event_title: b.event_title,
-        artist: b.artist,
-        city: b.city,
-        venue: b.venue,
-        event_date: b.event_date,
         booking_status: b.status,
       }))
     );
@@ -135,7 +107,7 @@ export default function MyTicketsPage() {
         </div>
       )}
 
-      {/* Stat Cards: Booked / Checked In / Pending */}
+      {/* Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="glass-card p-5 flex items-center justify-between">
           <div>
@@ -175,8 +147,8 @@ export default function MyTicketsPage() {
       </div>
 
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 animate-pulse">
-          {[1, 2, 3].map((i) => (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 animate-pulse">
+          {[1, 2].map((i) => (
             <div key={i} className="glass-card h-56 bg-white/10" />
           ))}
         </div>
@@ -185,17 +157,17 @@ export default function MyTicketsPage() {
       ) : flatTickets.length === 0 ? (
         <EmptyState
           title="No tickets yet"
-          description="Once you book a show, your QR passes and seat numbers will appear right here."
+          description="Once you book a show, your digital passes, seat numbers, and QR codes will appear right here."
           actionLabel="Explore Events"
           onAction={() => navigate('/explore')}
         />
       ) : (
         <div className="space-y-6">
           {bookings.map((booking) => (
-            <section key={booking.id} className="glass-card p-5 sm:p-6 space-y-4">
+            <section key={booking.id} className="glass-card p-5 sm:p-6 space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
                 <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="w-12 aspect-[3/4] rounded-xl overflow-hidden border border-white/15 shrink-0 bg-surface-900">
+                  <div className="w-12 aspect-[3/4] rounded-xl overflow-hidden border border-white/15 shrink-0 bg-navy-950">
                     <EventPoster
                       event={{
                         id: booking.event_id,
@@ -269,61 +241,10 @@ export default function MyTicketsPage() {
                 )}
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {(booking.tickets || []).map((t) => {
-                  const badge = getTicketStatusBadge(booking.status, t.is_used);
-                  return (
-                    <article
-                      key={t.id}
-                      className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
-                    >
-                      <div className="space-y-1.5 min-w-0">
-                        <span
-                          className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${badge.classes}`}
-                        >
-                          {badge.label}
-                        </span>
-                        <div className="font-semibold text-white">
-                          {t.ticket_type_name} · Seat {t.seat_label}
-                        </div>
-                        <div className="font-mono text-xs text-brand-fuchsia break-all">
-                          {t.ticket_code}
-                        </div>
-                        <div className="pt-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              playClick();
-                              downloadTicketPass(qrRefs.current[t.id], t, booking.event_title);
-                            }}
-                            className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold text-white"
-                          >
-                            <Download className="w-3.5 h-3.5" />
-                            Download QR
-                          </button>
-                        </div>
-                      </div>
-
-                      <div
-                        ref={(el) => {
-                          qrRefs.current[t.id] = el;
-                        }}
-                        className={`p-2 rounded-xl bg-white shrink-0 ${
-                          booking.status === 'cancelled' ? 'opacity-40 grayscale' : ''
-                        }`}
-                      >
-                        <QRCodeSVG
-                          value={JSON.stringify({
-                            booking_id: booking.id,
-                            ticket_code: t.ticket_code,
-                          })}
-                          size={84}
-                          level="M"
-                        />
-                      </div>
-                    </article>
-                  );
-                })}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {(booking.tickets || []).map((t) => (
+                  <DigitalTicketPass key={t.id} ticket={t} booking={booking} />
+                ))}
               </div>
             </section>
           ))}

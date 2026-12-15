@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   getCategoryFallbackPoster,
   getEventInitials,
@@ -8,10 +8,11 @@ import {
 /**
  * EventPoster
  * -----------
- * Renders the event's `poster_url` (or an optional `srcOverride` for gallery views)
- * with a smooth loading shimmer state and category-aware local fallback image.
- * If both the primary and category fallback images fail, falls back gracefully
- * to a dark-purple/magenta gradient placeholder featuring the event initials.
+ * Renders the event's `poster_url` (or `srcOverride`) with:
+ * - Zero-flicker detection for already-cached images (`imgRef.current.complete`)
+ * - Smooth shimmer skeleton while loading
+ * - `fit="cover"` (default 3:4 portrait cards) or `fit="showcase"` (ambient blurred backdrop + sharp centered poster for 16:9 gallery banners so portrait posters never stretch or crop awkwardly)
+ * - Category-matched local fallback image + gradient/initials ultimate fallback
  */
 export default function EventPoster({
   event,
@@ -20,20 +21,28 @@ export default function EventPoster({
   className = '',
   size = 'md',
   eager = false,
+  fit = 'cover',
 }) {
   const title = event?.title || 'Evently';
   const primarySrc = (srcOverride || event?.poster_url || '').trim();
   const categoryFallback = getCategoryFallbackPoster(event?.category);
   const initialSrc = primarySrc || categoryFallback;
 
+  const imgRef = useRef(null);
   const [currentSrc, setCurrentSrc] = useState(initialSrc);
   const [loaded, setLoaded] = useState(false);
-  const [failedAll, setFailedAll] = useState(false);
+  const [failedAll, setFailedAll] = useState(!initialSrc);
 
   useEffect(() => {
     setCurrentSrc(initialSrc);
-    setLoaded(false);
     setFailedAll(!initialSrc);
+    // Avoid flicker if browser already cached the image synchronously
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0 && el.getAttribute('src') === initialSrc) {
+      setLoaded(true);
+    } else {
+      setLoaded(false);
+    }
   }, [initialSrc]);
 
   const handleImgError = () => {
@@ -49,24 +58,44 @@ export default function EventPoster({
   const gradient = getPosterGradient(event?.id);
 
   if (currentSrc && !failedAll) {
+    const isShowcase = fit === 'showcase';
     return (
-      <div className="relative w-full h-full overflow-hidden bg-surface-900">
+      <div className="relative w-full h-full overflow-hidden bg-navy-950">
         {!loaded && (
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-br from-surface-850 via-surface-800 to-surface-900 animate-pulse"
+            className="absolute inset-0 bg-gradient-to-br from-navy-900 via-surface-850 to-surface-950 animate-pulse"
           />
         )}
+
+        {isShowcase && (
+          <img
+            src={currentSrc}
+            alt=""
+            aria-hidden="true"
+            className={`absolute inset-0 w-full h-full object-cover scale-110 blur-2xl opacity-55 transition-opacity duration-300 ${
+              loaded ? 'opacity-55' : 'opacity-0'
+            }`}
+          />
+        )}
+
         <img
+          ref={imgRef}
           src={currentSrc}
           alt={alt || `${title}${event?.artist ? ` — ${event.artist}` : ''} event poster`}
           onLoad={() => setLoaded(true)}
           onError={handleImgError}
           loading={eager ? 'eager' : 'lazy'}
           decoding="async"
-          className={`object-cover w-full h-full transition-opacity duration-300 ${
-            loaded ? 'opacity-100' : 'opacity-0'
-          } ${className}`}
+          className={
+            isShowcase
+              ? `relative z-10 w-full h-full object-contain transition-opacity duration-300 ${
+                  loaded ? 'opacity-100' : 'opacity-0'
+                } ${className}`
+              : `w-full h-full object-cover object-[50%_22%] transition-opacity duration-300 ${
+                  loaded ? 'opacity-100' : 'opacity-0'
+                } ${className}`
+          }
         />
       </div>
     );

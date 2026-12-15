@@ -1,21 +1,16 @@
 import { Link } from 'react-router-dom';
-import { Sparkles } from 'lucide-react';
 import { useSound } from '../hooks/useSound';
+import EventlyLogo from './EventlyLogo';
 
 export default function Footer() {
   const { playClick } = useSound();
 
   return (
-    <footer className="border-t border-white/10 bg-surface-950/90 mt-16 pb-24 md:pb-10">
+    <footer className="border-t border-white/10 bg-gradient-to-b from-[#101B3D]/65 via-surface-950/95 to-surface-950 mt-16 pb-24 md:pb-10">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
         <div>
-          <div className="flex items-center gap-2 mb-3">
-            <span className="w-8 h-8 rounded-xl bg-brand-gradient flex items-center justify-center">
-              <Sparkles className="w-4 h-4 text-white" />
-            </span>
-            <span className="font-display font-extrabold text-lg text-white">
-              Event<span className="text-brand-magenta">ly</span>
-            </span>
+          <div className="mb-3">
+            <EventlyLogo size="sm" />
           </div>
           <p className="text-sm text-slate-400 leading-relaxed">
             Curated concerts, indie festivals, comedy nights, and creative workshops across India.

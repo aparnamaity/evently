@@ -35,11 +35,11 @@
 
 @layer components {
   .glass-card {
-    @apply bg-white/[0.05] backdrop-blur-xl border border-white/10 shadow-glass rounded-2xl;
+    @apply bg-gradient-to-br from-[#101B3D]/55 via-surface-900/65 to-white/[0.04] backdrop-blur-xl border border-white/10 shadow-glass rounded-2xl;
   }
 
   .glass-card-hover {
-    @apply glass-card transition-all duration-200 hover:bg-white/[0.08] hover:border-brand-violet/40 hover:shadow-glow;
+    @apply glass-card transition-all duration-200 hover:from-[#172554]/65 hover:via-surface-850/75 hover:to-white/[0.07] hover:border-brand-violet/45 hover:shadow-glow;
   }
 
   .btn-primary {

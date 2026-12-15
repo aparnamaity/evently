@@ -156,11 +156,12 @@ export default function EventDetailsPage() {
         {/* Left: Poster + Gallery Carousel + Event Story + Upcoming Dates */}
         <div className="lg:col-span-7 space-y-6">
           <div className="space-y-3">
-            <div className="relative rounded-3xl overflow-hidden aspect-[16/9] border border-white/15 shadow-glass bg-surface-900">
+            <div className="relative rounded-3xl overflow-hidden aspect-[16/9] border border-white/15 shadow-glass bg-navy-950">
               <EventPoster
                 event={event}
                 srcOverride={currentGallerySrc}
                 size="lg"
+                fit="showcase"
                 eager
               />
               <div className="absolute inset-0 bg-gradient-to-t from-surface-950/90 via-transparent to-transparent" />

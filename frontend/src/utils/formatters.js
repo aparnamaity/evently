@@ -123,16 +123,22 @@ export function getCategoryFallbackPoster(category = '') {
 }
 
 export const CURATED_POSTER_CHOICES = [
+  { label: 'Pop Arena Tour (Moonlight)', url: '/posters/moonlight-pop-arena.jpg' },
+  { label: 'Stadium Eras Symphony', url: '/posters/midnight-eras-symphony.jpg' },
+  { label: 'Acoustic Loop Stadium', url: '/posters/acoustic-loop-tour.jpg' },
+  { label: 'Bollywood Orchestral Live', url: '/posters/soulful-melodies-live.jpg' },
   { label: 'Concert / Sufi Live', url: '/posters/sufi-night-live.jpg' },
   { label: 'IndiPop Stage', url: '/posters/indipop-unplugged.jpg' },
   { label: 'Jazz & Acoustic', url: '/posters/howrah-twilight-jazz.jpg' },
   { label: 'Comedy Stand-Up', url: '/posters/chai-chaos-punchlines.jpg' },
   { label: 'Food & Street Carnival', url: '/posters/street-food-carnival.jpg' },
   { label: 'Cultural Heritage Fest', url: '/posters/cultural-heritage-fest.jpg' },
+  { label: 'College Campus Fest', url: '/posters/campus-beats-fest.jpg' },
+  { label: 'Immersive Art Exhibition', url: '/posters/luminous-canvas-art.jpg' },
   { label: 'Music & Indie Festival', url: '/posters/deccan-sound-fest.jpg' },
   { label: 'Nightlife / Electronic', url: '/posters/neon-monsoon.jpg' },
   { label: 'Theatre Drama', url: '/posters/midnight-monsoon-play.jpg' },
-  { label: 'Art & Print Workshop', url: '/posters/analog-cyanotype-lab.jpg' },
+  { label: 'Art & Photo Workshop', url: '/posters/analog-cyanotype-lab.jpg' },
   { label: 'Tech Conference', url: '/posters/ai-cloud-summit.jpg' },
   { label: 'Night Cricket / Sports', url: '/posters/premier-cricket-night.jpg' },
 ];

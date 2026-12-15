@@ -6,7 +6,6 @@ import {
   LogOut,
   Menu,
   ShieldCheck,
-  Sparkles,
   Ticket,
   UserCheck,
   Volume2,
@@ -15,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useSound } from '../hooks/useSound';
+import EventlyLogo from './EventlyLogo';
 import { JourneyBreadcrumb, ScrollProgressLine } from './JourneyBar';
 
 const ROLES = ['customer', 'organizer', 'admin'];
@@ -76,8 +76,8 @@ export default function Navbar() {
       <div
         className={`transition-all duration-300 ${
           isTransparent
-            ? 'bg-gradient-to-b from-black/75 via-black/35 to-transparent border-b border-transparent'
-            : 'bg-surface-950/90 backdrop-blur-xl border-b border-white/10 shadow-glass'
+            ? 'bg-gradient-to-b from-[#0B132B]/80 via-black/35 to-transparent border-b border-transparent'
+            : 'bg-gradient-to-r from-[#090514]/95 via-[#101B3D]/90 to-[#100a24]/95 backdrop-blur-xl border-b border-white/10 shadow-glass'
         }`}
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
@@ -85,14 +85,9 @@ export default function Navbar() {
           <Link
             to="/"
             onClick={playClick}
-            className="flex items-center gap-2.5 shrink-0 group focus-visible:ring-2 focus-visible:ring-brand-magenta rounded-xl"
+            className="flex items-center shrink-0 group focus-visible:ring-2 focus-visible:ring-brand-magenta rounded-xl"
           >
-            <span className="w-9 h-9 rounded-xl bg-brand-gradient flex items-center justify-center shadow-glow-magenta">
-              <Sparkles className="w-5 h-5 text-white" />
-            </span>
-            <span className="font-display font-extrabold text-xl tracking-tight text-white">
-              Event<span className="text-brand-magenta">ly</span>
-            </span>
+            <EventlyLogo size="md" />
           </Link>
 
           {/* Desktop Navigation */}

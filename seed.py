@@ -21,6 +21,182 @@ def _future(days: int, hour: int = 19, minute: int = 30) -> datetime:
 
 SAMPLE_EVENTS = [
     {
+        "title": "Arijit Singh: Soulful Melodies Live (Demo Concert)",
+        "artist": "Inspired by Arijit Singh · Sample Orchestral Tribute",
+        "category": "Concerts",
+        "city": "Kolkata",
+        "venue": "Salt Lake Stadium Arena",
+        "days_ahead": 7,
+        "hour": 19,
+        "minute": 30,
+        "description": (
+            "Sample demo concert experience inspired by Arijit Singh's iconic live symphonies — "
+            "grand string arrangements, acoustic ballads, and thousands of voices singing under the night sky. "
+            "(Demo listing for platform preview; not an official tour affiliation.)"
+        ),
+        "poster_url": "/posters/soulful-melodies-live.jpg",
+        "gallery_urls": [
+            "/posters/soulful-melodies-live.jpg",
+            "/hero/hero.jpg",
+            "/posters/sufi-night-live.jpg",
+        ],
+        "featured": True,
+        "trending": True,
+        "status": "approved",
+        "tiers": [
+            ("VIP", 7999, 22),
+            ("Premium", 4499, 28),
+            ("Standard", 2499, 32),
+            ("Economy", 1499, 32),
+        ],
+    },
+    {
+        "title": "Taylor Swift: The Eras Symphony (Demo Concert)",
+        "artist": "Inspired by Taylor Swift · Sample Tribute Showcase",
+        "category": "Concerts",
+        "city": "Mumbai",
+        "venue": "DY Patil Stadium Arena",
+        "days_ahead": 10,
+        "hour": 19,
+        "minute": 0,
+        "description": (
+            "Sample demo concert inspired by Taylor Swift's Eras live tour — shimmering midnight visuals, "
+            "acoustic surprise sets, LED light wristbands, and anthems across every musical chapter. "
+            "(Demo listing for platform preview; not an official tour affiliation.)"
+        ),
+        "poster_url": "/posters/midnight-eras-symphony.jpg",
+        "gallery_urls": [
+            "/posters/midnight-eras-symphony.jpg",
+            "/posters/moonlight-pop-arena.jpg",
+            "/hero/hero.jpg",
+        ],
+        "featured": True,
+        "trending": True,
+        "status": "approved",
+        "tiers": [
+            ("VIP", 9999, 22),
+            ("Premium", 5999, 28),
+            ("Standard", 3499, 32),
+            ("Economy", 1999, 32),
+        ],
+    },
+    {
+        "title": "Ariana Grande: Moonlight World Tour (Demo Concert)",
+        "artist": "Inspired by Ariana Grande · Sample Arena Showcase",
+        "category": "Concerts",
+        "city": "Bengaluru",
+        "venue": "Bangalore International Exhibition Arena",
+        "days_ahead": 13,
+        "hour": 20,
+        "minute": 0,
+        "description": (
+            "Sample demo pop concert inspired by Ariana Grande's world arena tours — soaring vocals, "
+            "crescent-moon staging, lavender volumetric lighting, and orchestral pop production. "
+            "(Demo listing for platform preview; not an official tour affiliation.)"
+        ),
+        "poster_url": "/posters/moonlight-pop-arena.jpg",
+        "gallery_urls": [
+            "/posters/moonlight-pop-arena.jpg",
+            "/posters/midnight-eras-symphony.jpg",
+            "/hero/hero.jpg",
+        ],
+        "featured": True,
+        "trending": True,
+        "status": "approved",
+        "tiers": [
+            ("VIP", 8999, 22),
+            ("Premium", 5499, 28),
+            ("Standard", 2999, 32),
+            ("Economy", 1799, 32),
+        ],
+    },
+    {
+        "title": "Ed Sheeran: Loop Pedal Live in Concert (Demo)",
+        "artist": "Inspired by Ed Sheeran · Sample Stadium Showcase",
+        "category": "Concerts",
+        "city": "Delhi",
+        "venue": "Mahalaxmi & JLN Center Stage",
+        "days_ahead": 17,
+        "hour": 19,
+        "minute": 30,
+        "description": (
+            "Sample demo concert inspired by Ed Sheeran's 360-degree acoustic loop-pedal performances — "
+            "just one guitar, live layered harmonies, and a stadium glowing with phone flashlights. "
+            "(Demo listing for platform preview; not an official tour affiliation.)"
+        ),
+        "poster_url": "/posters/acoustic-loop-tour.jpg",
+        "gallery_urls": [
+            "/posters/acoustic-loop-tour.jpg",
+            "/posters/indipop-unplugged.jpg",
+            "/hero/hero.jpg",
+        ],
+        "featured": True,
+        "trending": True,
+        "status": "approved",
+        "tiers": [
+            ("VIP", 7499, 22),
+            ("Premium", 4299, 28),
+            ("Standard", 2299, 32),
+            ("Economy", 1299, 32),
+        ],
+    },
+    {
+        "title": "Synapse: Campus Beats & College Fest",
+        "artist": "Student Bands, DJs & Cultural Societies",
+        "category": "Festivals",
+        "city": "Delhi",
+        "venue": "North Campus Amphitheatre Grounds",
+        "days_ahead": 15,
+        "hour": 16,
+        "minute": 30,
+        "description": (
+            "Annual inter-college cultural and music festival featuring battle of the bands, "
+            "street dance face-offs, hackathon finals, and a headline twilight pro-night."
+        ),
+        "poster_url": "/posters/campus-beats-fest.jpg",
+        "gallery_urls": [
+            "/posters/campus-beats-fest.jpg",
+            "/posters/deccan-sound-fest.jpg",
+            "/hero/hero.jpg",
+        ],
+        "featured": False,
+        "trending": True,
+        "status": "approved",
+        "tiers": [
+            ("VIP", 1499, 22),
+            ("Premium", 899, 28),
+            ("Standard", 499, 32),
+            ("Economy", 299, 32),
+        ],
+    },
+    {
+        "title": "Luminous Canvas: Immersive Art Exhibition",
+        "artist": "Collective Light & Digital Sculptors",
+        "category": "Cultural",
+        "city": "Mumbai",
+        "venue": "Kala Ghoda Contemporary Pavilion",
+        "days_ahead": 20,
+        "hour": 11,
+        "minute": 0,
+        "description": (
+            "Walk through interactive projection chambers, kinetic neon ribbons, and generative "
+            "soundscapes curated by emerging South Asian media artists."
+        ),
+        "poster_url": "/posters/luminous-canvas-art.jpg",
+        "gallery_urls": [
+            "/posters/luminous-canvas-art.jpg",
+            "/posters/analog-cyanotype-lab.jpg",
+        ],
+        "featured": False,
+        "trending": False,
+        "status": "approved",
+        "tiers": [
+            ("VIP", 1799, 20),
+            ("Premium", 1199, 24),
+            ("Standard", 699, 32),
+        ],
+    },
+    {
         "title": "Sufi Night Live: Echoes of Maati",
         "artist": "Zoya & The Noor Ensemble",
         "category": "Concerts",
@@ -305,7 +481,7 @@ SAMPLE_EVENTS = [
         ],
     },
     {
-        "title": "Analog Film & Cyanotype Lab",
+        "title": "Analog Photography & Cyanotype Workshop",
         "artist": "Rhea Deshmukh Studio",
         "category": "Workshops",
         "city": "Mumbai",
@@ -314,8 +490,8 @@ SAMPLE_EVENTS = [
         "hour": 11,
         "minute": 0,
         "description": (
-            "Hands-on 3-hour printmaking and cyanotype blueprint workshop. All archival "
-            "cotton paper, botanicals, and chemicals included."
+            "Hands-on 3-hour analog film photography, darkroom exposure, and cyanotype blueprint workshop. "
+            "All archival cotton paper, botanicals, and chemicals included."
         ),
         "poster_url": "/posters/analog-cyanotype-lab.jpg",
         "gallery_urls": [
@@ -508,8 +684,8 @@ def seed_database(reset: bool = False):
 
         # Create realistic sample bookings if no bookings exist yet so seats show booked/held states & My Tickets works
         if db.query(Booking).count() == 0:
-            sufi_ev = db.query(Event).filter(Event.title == SAMPLE_EVENTS[0]["title"]).first()
-            comedy_ev = db.query(Event).filter(Event.title == SAMPLE_EVENTS[1]["title"]).first()
+            sufi_ev = db.query(Event).filter(Event.title == "Sufi Night Live: Echoes of Maati").first()
+            comedy_ev = db.query(Event).filter(Event.title == "Laugh Riot: Chai, Chaos & Punchlines").first()
 
             if sufi_ev:
                 prem_seats = (

@@ -1,13 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { QRCodeSVG } from 'qrcode.react';
-import { Calendar, Check, CheckCircle2, Download, MapPin, Ticket } from 'lucide-react';
+import { Calendar, Check, CheckCircle2, MapPin, Ticket } from 'lucide-react';
 import { getBookingById } from '../api/bookings';
 import { useJourney } from '../context/JourneyContext';
 import { useSound } from '../hooks/useSound';
-import { formatEventDate, formatINR } from '../utils/formatters';
-import { downloadTicketPass } from '../utils/downloadTicket';
-import EventPoster from '../components/EventPoster';
+import { formatEventDate, formatEventTime, formatINR } from '../utils/formatters';
+import DigitalTicketPass from '../components/DigitalTicketPass';
 import { ErrorState } from '../components/States';
 
 const STEPS = ['Seats', 'Details', 'Payment', 'Confirmed'];
@@ -21,7 +19,6 @@ export default function BookingConfirmationPage() {
   const [booking, setBooking] = useState(location.state?.booking || null);
   const [loading, setLoading] = useState(!location.state?.booking);
   const [error, setError] = useState('');
-  const qrRefs = useRef({});
 
   const loadBooking = useCallback(async () => {
     setLoading(true);
@@ -61,8 +58,10 @@ export default function BookingConfirmationPage() {
     );
   }
 
+  const eventDate = booking.event_date || booking.event?.event_date;
+
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-20 space-y-8">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-20 space-y-8">
       {/* Stepper all done */}
       <nav aria-label="Checkout progress" className="glass-card p-4">
         <ol className="grid grid-cols-4 gap-2">
@@ -78,11 +77,11 @@ export default function BookingConfirmationPage() {
       </nav>
 
       {/* Confirmation Hero */}
-      <div className="glass-card p-6 sm:p-8 text-center space-y-3 border-emerald-400/30 bg-emerald-950/10">
+      <div className="glass-card p-6 sm:p-8 text-center space-y-3 border-emerald-400/30 bg-gradient-to-br from-[#101B3D]/80 via-emerald-950/20 to-[#1e1540]/70">
         <div className="w-16 h-16 mx-auto rounded-2xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-300">
           <CheckCircle2 className="w-9 h-9" />
         </div>
-        <div className="flex items-center justify-center gap-2">
+        <div className="flex flex-wrap items-center justify-center gap-2">
           <h1 className="font-display font-extrabold text-3xl text-white">Booking Confirmed!</h1>
           {booking.is_demo_payment !== false && (
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 border border-amber-400/35 text-amber-200">
@@ -103,7 +102,8 @@ export default function BookingConfirmationPage() {
         <div className="flex flex-wrap items-center justify-center gap-4 text-xs sm:text-sm text-slate-300 pt-1">
           <span className="inline-flex items-center gap-1.5">
             <Calendar className="w-4 h-4 text-brand-violet" />
-            {formatEventDate(booking.event_date || booking.event?.event_date)}
+            {formatEventDate(eventDate)}
+            {eventDate ? ` · ${formatEventTime(eventDate)}` : ''}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <MapPin className="w-4 h-4 text-brand-magenta" />
@@ -114,70 +114,17 @@ export default function BookingConfirmationPage() {
 
       {/* Digital QR Ticket Passes */}
       <div className="space-y-4">
-        <h2 className="font-display font-bold text-xl text-white">Your Digital Tickets</h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div className="flex items-center justify-between">
+          <h2 className="font-display font-bold text-xl text-white">
+            Your Digital Passes ({(booking.tickets || []).length})
+          </h2>
+          <span className="text-xs text-slate-400">
+            Present QR code at venue entry
+          </span>
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           {(booking.tickets || []).map((t) => (
-            <article
-              key={t.id}
-              className="glass-card p-5 flex flex-col justify-between gap-4 border-brand-violet/30"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-start gap-3 min-w-0">
-                  <div className="w-12 aspect-[3/4] rounded-xl overflow-hidden border border-white/15 shrink-0 bg-surface-900">
-                    <EventPoster
-                      event={{
-                        id: booking.event_id,
-                        title: booking.event_title,
-                        artist: booking.artist,
-                        poster_url: booking.poster_url,
-                      }}
-                      size="sm"
-                    />
-                  </div>
-                  <div className="space-y-1 min-w-0">
-                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300">
-                      Confirmed
-                    </span>
-                    <h3 className="font-display font-bold text-lg text-white truncate">
-                      {booking.event_title}
-                    </h3>
-                    <p className="text-xs text-slate-300">
-                      {t.ticket_type_name} · Seat <strong className="text-white">{t.seat_label}</strong>
-                    </p>
-                    <p className="font-mono text-xs text-brand-fuchsia pt-1">{t.ticket_code}</p>
-                  </div>
-                </div>
-
-                <div
-                  ref={(el) => {
-                    qrRefs.current[t.id] = el;
-                  }}
-                  className="p-2.5 rounded-2xl bg-white shrink-0"
-                >
-                  <QRCodeSVG
-                    value={JSON.stringify({
-                      booking_id: booking.id,
-                      ticket_code: t.ticket_code,
-                      event: booking.event_title,
-                    })}
-                    size={96}
-                    level="M"
-                  />
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  playClick();
-                  downloadTicketPass(qrRefs.current[t.id], t, booking.event_title);
-                }}
-                className="btn-secondary w-full text-xs"
-              >
-                <Download className="w-4 h-4" />
-                Download Ticket Pass
-              </button>
-            </article>
+            <DigitalTicketPass key={t.id} ticket={t} booking={booking} />
           ))}
         </div>
       </div>

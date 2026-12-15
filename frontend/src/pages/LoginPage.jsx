@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { LogIn, Sparkles } from 'lucide-react';
+import { LogIn } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useJourney } from '../context/JourneyContext';
 import { useSound } from '../hooks/useSound';
+import { EventlyMark } from '../components/EventlyLogo';
 
 const DEMO_ROLES = [
   { role: 'customer', label: 'Customer' },
@@ -82,8 +83,8 @@ export default function LoginPage() {
     <div className="max-w-md mx-auto px-4 py-12 pb-20">
       <div className="glass-card p-6 sm:p-8 space-y-6">
         <div className="text-center space-y-2">
-          <div className="w-12 h-12 mx-auto rounded-2xl bg-brand-gradient flex items-center justify-center shadow-glow-magenta">
-            <Sparkles className="w-6 h-6 text-white" />
+          <div className="flex justify-center">
+            <EventlyMark className="w-12 h-12 shadow-glow-magenta rounded-2xl" />
           </div>
           <h1 className="font-display font-extrabold text-2xl text-white">Welcome back</h1>
           <p className="text-sm text-slate-400">Sign in to access your QR tickets &amp; studio</p>

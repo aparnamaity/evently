@@ -41,6 +41,7 @@ def list_events(
                 Event.venue.ilike(like),
                 Event.city.ilike(like),
                 Event.category.ilike(like),
+                Event.description.ilike(like),
             )
         )
     if city and city.lower() != "all cities":
