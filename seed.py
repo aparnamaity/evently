@@ -11,7 +11,7 @@ if db.query(Event).count() == 0:
     org = User(name="Demo Organizer", email="org@demo.com",
             password_hash=hash_password("organizer123"), role="organizer")
     admin = User(name="Demo Admin", email="admin@demo.com",
-            password_hash=hash_password("admin123"), role="admin")
+            password_hash=hash_password("admin1234"), role="admin")
     db.add(org)
     db.add(admin)
     db.flush()
