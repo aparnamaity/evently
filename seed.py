@@ -1,4 +1,5 @@
 import json
+import os
 import secrets
 import sys
 from datetime import datetime, timedelta
@@ -11,6 +12,7 @@ from models.tickets import BookingTicket
 from models.user import User
 from security import hash_password
 from services import seat_service
+from services.admin_provisioning import ensure_env_admin
 from services.db_init import ensure_sqlite_columns
 
 
@@ -596,10 +598,18 @@ def seed_database(reset: bool = False):
                 db.flush()
             return u
 
-        org = ensure_user("Demo Organizer", "org@demo.com", "organizer123", "organizer")
-        admin = ensure_user("Demo Admin", "admin@demo.com", "admin1234", "admin")
-        customer = ensure_user("Ananya Verma", "ananya@evently.in", "demo1234", "customer")
-        other_customer = ensure_user("Siddharth Rao", "siddharth@evently.in", "demo1234", "customer")
+        org = ensure_user("Demo Organizer", "org@demo.com", os.getenv("DEMO_ORGANIZER_PASSWORD", "organizer123"), "organizer")
+        customer = ensure_user("Ananya Verma", "ananya@evently.in", os.getenv("DEMO_CUSTOMER_PASSWORD", "demo1234"), "customer")
+        other_customer = ensure_user("Siddharth Rao", "siddharth@evently.in", os.getenv("DEMO_CUSTOMER_PASSWORD", "demo1234"), "customer")
+
+        # Provision administrator securely via env vars (ADMIN_EMAIL + ADMIN_PASSWORD);
+        # in local non-production dev only, generate a non-hardcoded secret if no admin exists.
+        ensure_env_admin(db)
+        if os.getenv("ENV", "development").strip().lower() != "production":
+            existing_admin = db.query(User).filter(User.role == "admin").first()
+            if not existing_admin:
+                dev_admin_pw = os.getenv("DEMO_ADMIN_PASSWORD") or secrets.token_urlsafe(16)
+                ensure_user("Platform Admin", "admin@demo.com", dev_admin_pw, "admin")
         db.commit()
 
         # Remove leftover invalid test event ("https://posterurl") if present and unbooked

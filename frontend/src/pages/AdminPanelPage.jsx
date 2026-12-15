@@ -68,6 +68,9 @@ export default function AdminPanelPage() {
 
   const [busyId, setBusyId] = useState(null);
   const [roleBusyId, setRoleBusyId] = useState(null);
+  const [rejectTarget, setRejectTarget] = useState(null);
+  const [rejectReason, setRejectReason] = useState('');
+  const [rejectError, setRejectError] = useState('');
 
   // Filters
   const [eventSearch, setEventSearch] = useState('');
@@ -115,12 +118,22 @@ export default function AdminPanelPage() {
     }
   };
 
-  const handleModerate = async (eventId, status) => {
+  const openRejectModal = (ev) => {
+    playClick();
+    setRejectTarget({ id: ev.id, title: ev.title });
+    setRejectReason('');
+    setRejectError('');
+  };
+
+  const handleModerate = async (eventId, status, rejectionReason = null) => {
     playClick();
     setBusyId(eventId);
     try {
-      await moderateEvent(eventId, status);
+      await moderateEvent(eventId, status, rejectionReason);
       if (status === 'approved') playSuccess();
+      setRejectTarget(null);
+      setRejectReason('');
+      setRejectError('');
       if (selectedEventDetail && selectedEventDetail.id === eventId) {
         const refreshed = await getAdminEventDetails(eventId);
         setSelectedEventDetail(refreshed);
@@ -128,10 +141,25 @@ export default function AdminPanelPage() {
       await loadOverview();
     } catch (err) {
       playError();
-      setError(err.message || 'Action failed.');
+      if (status === 'rejected' && rejectTarget) {
+        setRejectError(err.message || 'Could not reject event.');
+      } else {
+        setError(err.message || 'Action failed.');
+      }
     } finally {
       setBusyId(null);
     }
+  };
+
+  const submitRejectModal = async (e) => {
+    e.preventDefault();
+    if (!rejectTarget) return;
+    const trimmed = rejectReason.trim();
+    if (!trimmed) {
+      setRejectError('Please enter a clear rejection reason for the organizer.');
+      return;
+    }
+    await handleModerate(rejectTarget.id, 'rejected', trimmed);
   };
 
   const handleRoleChange = async (userId, nextRole) => {
@@ -235,6 +263,103 @@ export default function AdminPanelPage() {
   const maxCityCount = Math.max(1, ...city_breakdown.map((c) => c.count));
   const maxCatRev = Math.max(1, ...sales_by_category.map((c) => c.revenue));
 
+  const rejectModal = rejectTarget ? (
+    <div
+      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Reject ${rejectTarget.title}`}
+    >
+      <div className="w-full max-w-md glass-card p-6 space-y-4 animate-fade-up">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <span className="text-[11px] uppercase tracking-wider text-rose-300 font-bold">
+              Event Moderation
+            </span>
+            <h3 className="font-display font-bold text-lg text-white">
+              Reject Event
+            </h3>
+            <p className="text-xs text-slate-400 mt-0.5 line-clamp-1">
+              {rejectTarget.title}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setRejectTarget(null)}
+            aria-label="Close rejection dialog"
+            className="min-h-[38px] min-w-[38px] rounded-xl bg-white/10 flex items-center justify-center text-white"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={submitRejectModal} className="space-y-3">
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              'Incomplete venue or schedule details',
+              'Ticket tier pricing or capacity issue',
+              'Event details require verification',
+            ].map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => {
+                  setRejectReason(preset);
+                  setRejectError('');
+                }}
+                className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] text-slate-300 transition-colors"
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
+
+          <div>
+            <label htmlFor="reject-reason-input" className="text-xs font-semibold text-slate-300 block mb-1.5">
+              Reason shown to organizer
+            </label>
+            <textarea
+              id="reject-reason-input"
+              rows={3}
+              required
+              value={rejectReason}
+              onChange={(e) => {
+                setRejectReason(e.target.value);
+                if (rejectError) setRejectError('');
+              }}
+              placeholder="Explain why this event was rejected and what the organizer should fix..."
+              className="input-field !min-h-[90px] text-sm"
+            />
+          </div>
+
+          {rejectError && (
+            <p role="alert" className="text-xs text-rose-300">
+              {rejectError}
+            </p>
+          )}
+
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setRejectTarget(null)}
+              className="btn-secondary !min-h-[40px] text-xs"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={busyId === rejectTarget.id}
+              className="btn-primary !min-h-[40px] text-xs bg-rose-600 hover:bg-rose-500"
+            >
+              <X className="w-4 h-4" />
+              {busyId === rejectTarget.id ? 'Rejecting...' : 'Confirm Reject'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  ) : null;
+
   // Admin Event Detail Inspection View (Read-Only Organizer Data + Approve/Reject Actions)
   if (detailLoading || selectedEventDetail || detailError) {
     const ev = selectedEventDetail;
@@ -283,7 +408,7 @@ export default function AdminPanelPage() {
                 <button
                   type="button"
                   disabled={busyId === ev.id}
-                  onClick={() => handleModerate(ev.id, 'rejected')}
+                  onClick={() => openRejectModal(ev)}
                   className="btn-secondary !min-h-[42px] text-xs sm:text-sm text-rose-300 border-rose-500/35 hover:bg-rose-500/20"
                 >
                   <X className="w-4 h-4" />
@@ -400,6 +525,13 @@ export default function AdminPanelPage() {
                     {ev.description || 'No description provided.'}
                   </p>
                 </div>
+
+                {ev.status === 'rejected' && ev.rejection_reason && (
+                  <div className="p-3.5 rounded-xl bg-rose-500/15 border border-rose-400/35 text-xs text-rose-200">
+                    <strong className="text-rose-100">Rejection Reason: </strong>
+                    {ev.rejection_reason}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -585,6 +717,7 @@ export default function AdminPanelPage() {
             </div>
           </div>
         ) : null}
+        {rejectModal}
       </div>
     );
   }
@@ -778,7 +911,7 @@ export default function AdminPanelPage() {
                         <button
                           type="button"
                           disabled={busyId === ev.id}
-                          onClick={() => handleModerate(ev.id, 'rejected')}
+                          onClick={() => openRejectModal(ev)}
                           className="btn-secondary !min-h-[38px] !px-3 text-xs text-rose-300 border-rose-500/30 hover:bg-rose-500/20"
                         >
                           <X className="w-4 h-4" />
@@ -950,7 +1083,7 @@ export default function AdminPanelPage() {
                       <button
                         type="button"
                         disabled={busyId === ev.id}
-                        onClick={() => handleModerate(ev.id, 'rejected')}
+                        onClick={() => openRejectModal(ev)}
                         title="Reject event"
                         className="min-h-[34px] px-2.5 rounded-lg bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 text-xs font-semibold"
                       >
@@ -1364,6 +1497,7 @@ export default function AdminPanelPage() {
           </div>
         </div>
       )}
+      {rejectModal}
     </div>
   );
 }

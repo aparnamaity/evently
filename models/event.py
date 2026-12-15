@@ -21,6 +21,7 @@ class Event(Base):
     featured = Column(Boolean, default=False)
     trending = Column(Boolean, default=False)
     status = Column(String, default="pending")
+    rejection_reason = Column(Text, nullable=True)
 
     ticket_types = relationship(
         "TicketType", back_populates="event", cascade="all, delete-orphan"

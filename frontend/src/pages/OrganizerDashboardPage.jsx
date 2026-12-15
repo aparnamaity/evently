@@ -30,6 +30,7 @@ import {
   getCategoryFallbackPoster,
 } from '../utils/formatters';
 import EventPoster from '../components/EventPoster';
+import DescriptionAssistant from '../components/DescriptionAssistant';
 import { EmptyState, ErrorState } from '../components/States';
 
 const DEFAULT_TICKET_TYPES = [
@@ -605,6 +606,22 @@ export default function OrganizerDashboardPage() {
                         </div>
                       )}
 
+                      {ev.status === 'pending' && (
+                        <p className="text-[11px] text-amber-300/90">
+                          Awaiting Administrator approval before appearing in Explore.
+                        </p>
+                      )}
+
+                      {ev.status === 'rejected' && (
+                        <div
+                          role="status"
+                          className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-400/30 text-xs text-rose-200"
+                        >
+                          <span className="font-semibold text-rose-100">Rejection reason: </span>
+                          {ev.rejection_reason || 'Did not meet platform publishing guidelines.'}
+                        </div>
+                      )}
+
                       {ev.ticket_types && ev.ticket_types.length > 0 && (
                         <div className="flex flex-wrap gap-1.5 pt-0.5">
                           {ev.ticket_types.map((tt) => (
@@ -943,6 +960,15 @@ export default function OrganizerDashboardPage() {
                 placeholder="Describe the vibe, lineup, and schedule..."
                 className="input-field !min-h-[96px]"
               />
+              <DescriptionAssistant
+                title={form.title}
+                category={form.category}
+                city={form.city}
+                venue={form.venue}
+                artist={form.artist}
+                description={form.description}
+                onApply={(nextText) => setForm((prev) => ({ ...prev, description: nextText }))}
+              />
             </div>
 
             <div className="space-y-3">
@@ -1094,6 +1120,17 @@ export default function OrganizerDashboardPage() {
                     setEditingEvent({ ...editingEvent, description: e.target.value })
                   }
                   className="input-field !min-h-[84px] text-sm"
+                />
+                <DescriptionAssistant
+                  title={editingEvent.title}
+                  category={editingEvent.category}
+                  city={editingEvent.city}
+                  venue={editingEvent.venue}
+                  artist={editingEvent.artist}
+                  description={editingEvent.description || ''}
+                  onApply={(nextText) =>
+                    setEditingEvent((prev) => (prev ? { ...prev, description: nextText } : prev))
+                  }
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2">

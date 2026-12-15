@@ -8,7 +8,7 @@ from models.event import Event
 from models.seat import VenueSeat
 from models.tickets import BookingTicket
 from models.user import User
-from services import event_service, ticket_service
+from services import ai_writer_service, event_service, ticket_service
 import schemas
 
 router = APIRouter(prefix="/organizer", tags=["Organizer"])
@@ -193,3 +193,14 @@ def attendees(
         }
         for t, b, u in rows
     ]
+
+
+@router.post(
+    "/ai/description-suggestions",
+    response_model=schemas.EventDescriptionAssistOut,
+)
+def description_suggestions(
+    data: schemas.EventDescriptionAssistIn,
+    user=Depends(organizer_only),
+):
+    return ai_writer_service.suggest_event_description(user.id, data)

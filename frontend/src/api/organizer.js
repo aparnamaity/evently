@@ -167,18 +167,59 @@ export async function getAdminEventDetails(eventId) {
   return request(`/admin/events/${eventId}`);
 }
 
-export async function moderateEvent(eventId, status) {
+export async function moderateEvent(eventId, status, rejectionReason = null) {
   if (USE_MOCK) {
     await mockDelay(280, 420);
     const ev = mockStore.events.find((e) => String(e.id) === String(eventId));
     if (!ev) throw new Error('Event not found');
     ev.status = status;
+    ev.rejection_reason = status === 'rejected' ? rejectionReason : null;
     return structuredClone(ev);
   }
 
   return request(`/admin/events/${eventId}`, {
     method: 'PATCH',
-    body: { status },
+    body: {
+      status,
+      ...(status === 'rejected' && rejectionReason
+        ? { rejection_reason: rejectionReason }
+        : {}),
+    },
+  });
+}
+
+export async function getDescriptionSuggestions(payload) {
+  if (USE_MOCK) {
+    await mockDelay(220, 350);
+    const clean = (payload.description || '').trim();
+    return {
+      source: 'builtin',
+      suggestions: [
+        {
+          id: 'grammar',
+          type: 'grammar',
+          title: 'Grammar & Polish',
+          reason: 'Tightens punctuation and sentence structure while keeping your message intact.',
+          suggested_text: clean.endsWith('.') ? clean : `${clean}.`,
+        },
+        {
+          id: 'engaging',
+          type: 'engaging',
+          title: 'Make It More Engaging',
+          reason: `Adds an inviting ${payload.category || 'live event'} opening tailored to ${
+            payload.title || 'your event'
+          }.`,
+          suggested_text: `Experience ${payload.title || 'an unforgettable showcase'}${
+            payload.venue ? ` live at ${payload.venue}` : ''
+          }. ${clean.endsWith('.') ? clean : `${clean}.`} Reserve preferred seats for instant QR entry.`,
+        },
+      ],
+    };
+  }
+
+  return request('/organizer/ai/description-suggestions', {
+    method: 'POST',
+    body: payload,
   });
 }
 

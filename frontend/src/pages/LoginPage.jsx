@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useJourney } from '../context/JourneyContext';
 import { useSound } from '../hooks/useSound';
 import { EventlyMark } from '../components/EventlyLogo';
+import PasswordInput from '../components/PasswordInput';
 
 const DEMO_ROLES = [
   { role: 'customer', label: 'Customer' },
@@ -139,16 +140,14 @@ export default function LoginPage() {
             <label htmlFor="login-password" className="text-xs font-semibold text-slate-300 block mb-1.5">
               Password
             </label>
-            <input
+            <PasswordInput
               id="login-password"
               name="password"
-              type="password"
               required
               autoComplete="current-password"
               placeholder="Enter your password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="input-field"
             />
           </div>
 
@@ -179,12 +178,20 @@ export default function LoginPage() {
           </div>
         )}
 
-        <p className="text-center text-xs text-slate-400">
-          New to Evently?{' '}
-          <Link to="/signup" onClick={playClick} className="text-brand-fuchsia font-semibold hover:underline">
-            Create an account
-          </Link>
-        </p>
+        <div className="text-center text-xs text-slate-400 space-y-1.5">
+          <p>
+            New to Evently?{' '}
+            <Link to="/signup" onClick={playClick} className="text-brand-fuchsia font-semibold hover:underline">
+              Create an account
+            </Link>
+          </p>
+          <p>
+            Platform administrator?{' '}
+            <Link to="/admin/login" onClick={playClick} className="text-emerald-300 font-semibold hover:underline">
+              Admin Portal Sign in
+            </Link>
+          </p>
+        </div>
       </div>
     </div>
   );

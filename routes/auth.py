@@ -64,6 +64,30 @@ def login(
     return schemas.TokenOut(access_token=token, user=schemas.UserOut.model_validate(user))
 
 
+@router.post("/admin/login", response_model=schemas.TokenOut)
+def admin_login(
+    form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)
+):
+    email = form.username.strip().lower()
+    user = db.query(User).filter(User.email == email).first()
+
+    if not user or not verify_password(form.password, user.password_hash):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid administrator email or password.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if user.role != "admin":
+        raise HTTPException(
+            status_code=403,
+            detail="Administrator privileges are required to sign in to the Admin Portal.",
+        )
+
+    token = create_access_token(user.id, user.role)
+    return schemas.TokenOut(access_token=token, user=schemas.UserOut.model_validate(user))
+
+
 @router.post("/demo-login", response_model=schemas.TokenOut)
 def demo_login(data: schemas.DemoLoginIn, db: Session = Depends(get_db)):
     is_prod = os.getenv("ENV", "development").strip().lower() == "production"
@@ -77,6 +101,8 @@ def demo_login(data: schemas.DemoLoginIn, db: Session = Depends(get_db)):
 
     target_email = DEMO_ROLE_EMAILS.get(data.role)
     user = db.query(User).filter(User.email == target_email).first()
+    if not user and data.role == "admin":
+        user = db.query(User).filter(User.role == "admin").order_by(User.id).first()
     if not user:
         raise HTTPException(status_code=404, detail=f"Demo {data.role} account is not seeded")
 

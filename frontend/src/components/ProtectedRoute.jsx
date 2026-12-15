@@ -9,7 +9,7 @@ import { useAuth } from '../context/AuthContext';
  * If logged in with a different role, shows a helpful role-mismatch notice
  * (and in mock mode lets the user switch roles immediately).
  */
-export default function ProtectedRoute({ children, allowedRoles }) {
+export default function ProtectedRoute({ children, allowedRoles, redirectTo = '/login' }) {
   const { user, loading, switchRole, isMockMode } = useAuth();
   const location = useLocation();
 
@@ -25,7 +25,7 @@ export default function ProtectedRoute({ children, allowedRoles }) {
   }
 
   if (!user) {
-    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+    return <Navigate to={redirectTo} state={{ from: location.pathname }} replace />;
   }
 
   if (allowedRoles && !allowedRoles.includes(user.role)) {

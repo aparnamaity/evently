@@ -264,6 +264,18 @@ def set_event_status(
         raise HTTPException(404, "Event not found")
     if event.status == "cancelled":
         raise HTTPException(400, "A cancelled event cannot be changed")
+
+    if data.status == "rejected":
+        reason = (data.rejection_reason or "").strip()
+        if not reason:
+            raise HTTPException(
+                400,
+                "Please provide a rejection reason when rejecting an event.",
+            )
+        event.rejection_reason = reason
+    else:
+        event.rejection_reason = None
+
     event.status = data.status
     db.commit()
     db.refresh(event)

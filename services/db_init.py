@@ -54,6 +54,7 @@ def ensure_sqlite_columns():
             ("gallery_urls", "TEXT DEFAULT '[]'"),
             ("featured", "BOOLEAN DEFAULT 0"),
             ("trending", "BOOLEAN DEFAULT 0"),
+            ("rejection_reason", "TEXT"),
         ],
         "bookings": [
             ("subtotal_amount", "INTEGER DEFAULT 0"),

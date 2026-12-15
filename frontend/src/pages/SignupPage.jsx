@@ -4,6 +4,7 @@ import { UserPlus } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useJourney } from '../context/JourneyContext';
 import { useSound } from '../hooks/useSound';
+import PasswordInput from '../components/PasswordInput';
 
 export default function SignupPage() {
   const { signup } = useAuth();
@@ -90,15 +91,14 @@ export default function SignupPage() {
             <label htmlFor="signup-password" className="text-xs font-semibold text-slate-300 block mb-1.5">
               Password
             </label>
-            <input
+            <PasswordInput
               id="signup-password"
-              type="password"
               required
               minLength={6}
+              autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="At least 6 characters"
-              className="input-field"
             />
           </div>
 

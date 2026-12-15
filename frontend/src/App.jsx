@@ -18,6 +18,7 @@ import LoginPage from './pages/LoginPage';
 import SignupPage from './pages/SignupPage';
 import OrganizerDashboardPage from './pages/OrganizerDashboardPage';
 import AdminPanelPage from './pages/AdminPanelPage';
+import AdminLoginPage from './pages/AdminLoginPage';
 import NotFoundPage from './pages/NotFoundPage';
 
 export default function App() {
@@ -48,6 +49,7 @@ export default function App() {
                     }
                   />
                   <Route path="/login" element={<LoginPage />} />
+                  <Route path="/admin/login" element={<AdminLoginPage />} />
                   <Route path="/signup" element={<SignupPage />} />
                   <Route
                     path="/organizer"
@@ -60,7 +62,7 @@ export default function App() {
                   <Route
                     path="/admin"
                     element={
-                      <ProtectedRoute allowedRoles={['admin']}>
+                      <ProtectedRoute allowedRoles={['admin']} redirectTo="/admin/login">
                         <AdminPanelPage />
                       </ProtectedRoute>
                     }

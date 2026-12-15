@@ -58,6 +58,7 @@ class EventOut(BaseModel):
     featured: bool = False
     trending: bool = False
     status: str
+    rejection_reason: Optional[str] = None
     ticket_types: List[TicketTypeOut] = []
 
 
@@ -264,7 +265,31 @@ class VerifyOut(BaseModel):
 
 class StatusIn(BaseModel):
     status: Literal["approved", "rejected"]
+    rejection_reason: Optional[str] = Field(default=None, max_length=500)
 
 
 class RoleIn(BaseModel):
     role: Literal["customer", "organizer", "admin"]
+
+
+class EventDescriptionAssistIn(BaseModel):
+    title: Optional[str] = Field(default="", max_length=160)
+    category: Optional[str] = Field(default="", max_length=60)
+    city: Optional[str] = Field(default="", max_length=80)
+    venue: Optional[str] = Field(default="", max_length=120)
+    artist: Optional[str] = Field(default="", max_length=120)
+    description: str = Field(min_length=3, max_length=2500)
+    mode: Literal["auto", "grammar", "clarity", "engaging"] = "auto"
+
+
+class DescriptionSuggestionItem(BaseModel):
+    id: str
+    type: Literal["grammar", "clarity", "engaging"]
+    title: str
+    reason: str
+    suggested_text: str
+
+
+class EventDescriptionAssistOut(BaseModel):
+    source: Literal["gemini", "openai", "builtin"]
+    suggestions: List[DescriptionSuggestionItem]

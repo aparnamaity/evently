@@ -9,6 +9,7 @@ from models import booking, event, seat, tickets, user  # noqa: F401
 from models.event import Event
 from models.user import User
 from routes import admin, auth, bookings, events, organizer
+from services.admin_provisioning import ensure_env_admin
 from services.db_init import ensure_sqlite_columns
 
 
@@ -38,6 +39,13 @@ def _build_allowed_origins() -> list[str]:
 
 
 def _seed_if_empty() -> None:
+    # Always ensure an environment-configured administrator is provisioned securely
+    db_admin = Sessionlocal()
+    try:
+        ensure_env_admin(db_admin)
+    finally:
+        db_admin.close()
+
     if os.getenv("AUTO_SEED_IF_EMPTY", "true").strip().lower() == "false":
         return
     db = Sessionlocal()

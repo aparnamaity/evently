@@ -43,6 +43,13 @@ export function AuthProvider({ children }) {
     return me;
   }, []);
 
+  const adminLogin = useCallback(async (credentials) => {
+    const res = await authApi.adminLogin(credentials);
+    const me = res?.user || (await authApi.getMe());
+    setUser(me);
+    return me;
+  }, []);
+
   const signup = useCallback(async (payload) => {
     const res = await authApi.signup(payload);
     const me = res?.user || (await authApi.getMe());
@@ -81,13 +88,14 @@ export function AuthProvider({ children }) {
       loading,
       isAuthenticated: Boolean(user),
       login,
+      adminLogin,
       signup,
       logout,
       demoLogin,
       switchRole,
       isMockMode: USE_MOCK,
     }),
-    [user, loading, login, signup, logout, demoLogin, switchRole]
+    [user, loading, login, adminLogin, signup, logout, demoLogin, switchRole]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

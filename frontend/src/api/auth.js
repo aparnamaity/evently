@@ -55,6 +55,38 @@ export async function login({ email, password }) {
   return data;
 }
 
+export async function adminLogin({ email, password }) {
+  if (USE_MOCK) {
+    await mockDelay();
+    if (!email || !password) {
+      throw new Error('Please enter both administrator email and password.');
+    }
+    const user = { ...mockStore.usersByRole.admin, email };
+    const fakeToken = `mock-jwt-admin-${Date.now()}`;
+    setToken(fakeToken);
+    setStoredMockUser(user);
+    return { access_token: fakeToken, token_type: 'bearer', user };
+  }
+
+  const cleanEmail = (email || '').trim();
+  if (!cleanEmail || !password) {
+    throw new Error('Please enter both administrator email and password.');
+  }
+  clearToken();
+
+  const formBody = new URLSearchParams();
+  formBody.set('username', cleanEmail);
+  formBody.set('password', password);
+
+  const data = await request('/auth/admin/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: formBody,
+  });
+  if (data?.access_token) setToken(data.access_token);
+  return data;
+}
+
 export async function demoLogin(role = 'customer') {
   if (USE_MOCK) {
     const user = await switchMockRole(role);

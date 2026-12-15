@@ -61,10 +61,22 @@ def list_events(
     return query.order_by(Event.event_date).all()
 
 
+def _can_view_unapproved(event: Event, user) -> bool:
+    if event.status == "approved":
+        return True
+    if not user:
+        return False
+    return user.role == "admin" or event.organizer_id == user.id
+
+
 @router.get("/{event_id}", response_model=schemas.EventOut)
-def get_event(event_id: int, db: Session = Depends(get_db)):
+def get_event(
+    event_id: int,
+    db: Session = Depends(get_db),
+    user=Depends(get_optional_user),
+):
     event = db.query(Event).filter(Event.id == event_id).first()
-    if not event:
+    if not event or not _can_view_unapproved(event, user):
         raise HTTPException(status_code=404, detail="Event not found")
     seat_service.release_expired_holds(db, event_id=event_id)
     db.refresh(event)
@@ -72,9 +84,13 @@ def get_event(event_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/{event_id}/tickets", response_model=List[schemas.TicketTypeOut])
-def get_tickets(event_id: int, db: Session = Depends(get_db)):
+def get_tickets(
+    event_id: int,
+    db: Session = Depends(get_db),
+    user=Depends(get_optional_user),
+):
     event = db.query(Event).filter(Event.id == event_id).first()
-    if not event:
+    if not event or not _can_view_unapproved(event, user):
         raise HTTPException(status_code=404, detail="Event not found")
     return event.ticket_types
 
@@ -85,6 +101,9 @@ def get_event_seats(
     db: Session = Depends(get_db),
     user=Depends(get_optional_user),
 ):
+    event = db.query(Event).filter(Event.id == event_id).first()
+    if not event or not _can_view_unapproved(event, user):
+        raise HTTPException(status_code=404, detail="Event not found")
     return seat_service.get_venue_layout(db, event_id, current_user=user)
 
 
