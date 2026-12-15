@@ -31,3 +31,7 @@ __pycache__/
 .vercel/
 .pytest_cache/
 *.log
+
+.vercel/
+.pytest_cache/
+*.log
