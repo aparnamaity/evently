@@ -46,6 +46,9 @@ def default_gallery_for_event(poster_url: str, category: str | None) -> list[str
 
 def ensure_sqlite_columns():
     """Safely add newly introduced columns to an existing SQLite evently.db without data loss."""
+    if engine.dialect.name != "sqlite":
+        return
+
     migrations = {
         "events": [
             ("gallery_urls", "TEXT DEFAULT '[]'"),

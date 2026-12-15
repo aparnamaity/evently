@@ -134,7 +134,7 @@ def create_event(
         category=data.category.strip(),
         city=data.city.strip(),
         venue=data.venue.strip(),
-        event_date=data.event_date,
+        event_date=seat_service.normalize_naive_datetime(data.event_date),
         description=(data.description or "").strip() or f"{data.title} in {data.city}.",
         poster_url=poster,
         gallery_urls=json.dumps(gallery),
@@ -178,6 +178,8 @@ def update_event(
     if "gallery_urls" in updates:
         val = updates.pop("gallery_urls")
         event.gallery_urls = json.dumps(val or [])
+    if "event_date" in updates:
+        updates["event_date"] = seat_service.normalize_naive_datetime(updates["event_date"])
     for field, value in updates.items():
         setattr(event, field, value)
 

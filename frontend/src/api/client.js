@@ -12,8 +12,10 @@ import { getToken } from '../utils/tokenStorage';
 export const API_BASE_URL =
   import.meta.env.VITE_API_URL?.replace(/\/$/, '') || 'http://127.0.0.1:8000';
 
-// Default to mock mode if VITE_USE_MOCK is "true" or unset during frontend-first development
-export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false';
+// Default to mock mode only if VITE_USE_MOCK !== 'false' AND no VITE_API_URL was provided
+const rawUseMock = import.meta.env.VITE_USE_MOCK;
+export const USE_MOCK =
+  rawUseMock !== undefined ? rawUseMock !== 'false' : !import.meta.env.VITE_API_URL;
 
 export class ApiError extends Error {
   constructor(message, status = 500, payload = null) {

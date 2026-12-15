@@ -1,20 +1,33 @@
+# Python & virtual environments
 venv/
+.venv/
+env/
 __pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Local databases
 *.db
 *.db-shm
 *.db-wal
+*.sqlite
+*.sqlite3
 
 # Dependencies
 **/node_modules/
-__pycache__
-*.__pyc
-venv/
-.venv/
 
-#Environment variables
-.env 
-**/.env 
+# Environment variables (keep example templates tracked)
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!frontend/.env.example
 
-#Build outputs
+# Build & deployment artifacts
 **/dist/
 **/build/
+.vercel/
+.pytest_cache/
+*.log

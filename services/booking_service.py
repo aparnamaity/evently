@@ -93,7 +93,7 @@ def create_booking(db: Session, user, data: schemas.BookingCreate) -> schemas.Bo
     event = db.get(Event, data.event_id)
     if not event or event.status != "approved":
         raise HTTPException(404, "Event not found")
-    if event.event_date < datetime.now():
+    if seat_service.is_past_event(event.event_date):
         raise HTTPException(400, "This event has already happened")
 
     seat_service.release_expired_holds(db, event_id=event.id)
@@ -387,7 +387,7 @@ def cancel_booking(db: Session, user, booking_id: int) -> schemas.BookingOut:
         raise HTTPException(400, "Some tickets are already used")
 
     event = db.get(Event, booking.event_id)
-    if event and event.event_date < datetime.now():
+    if event and seat_service.is_past_event(event.event_date):
         raise HTTPException(400, "This event has already happened")
 
     try:

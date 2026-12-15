@@ -66,9 +66,13 @@ def login(
 
 @router.post("/demo-login", response_model=schemas.TokenOut)
 def demo_login(data: schemas.DemoLoginIn, db: Session = Depends(get_db)):
-    is_prod = os.getenv("ENV", "development").lower() == "production"
-    demo_enabled = os.getenv("ENABLE_DEMO_AUTH", "true").lower() == "true"
-    if is_prod or not demo_enabled:
+    is_prod = os.getenv("ENV", "development").strip().lower() == "production"
+    demo_env = os.getenv("ENABLE_DEMO_AUTH")
+    if demo_env is not None:
+        demo_enabled = demo_env.strip().lower() == "true"
+    else:
+        demo_enabled = not is_prod
+    if not demo_enabled:
         raise HTTPException(status_code=403, detail="Demo login is disabled in this environment")
 
     target_email = DEMO_ROLE_EMAILS.get(data.role)

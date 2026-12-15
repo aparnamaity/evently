@@ -23,6 +23,22 @@ def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
     return dt.astimezone(timezone.utc)
 
 
+def normalize_naive_datetime(dt: Optional[datetime]) -> Optional[datetime]:
+    if dt is None:
+        return None
+    if dt.tzinfo is not None:
+        return dt.astimezone(timezone.utc).replace(tzinfo=None)
+    return dt
+
+
+def is_past_event(dt: Optional[datetime]) -> bool:
+    if dt is None:
+        return False
+    if dt.tzinfo is not None:
+        return dt.astimezone(timezone.utc) < datetime.now(timezone.utc)
+    return dt < datetime.now()
+
+
 def _layout_meta_for_event(event: Event) -> tuple[str, str]:
     cat = (event.category or "").lower()
     if cat in {"theatre", "comedy"}:
@@ -260,7 +276,7 @@ def hold_seats(
     event = db.get(Event, event_id)
     if not event or event.status != "approved":
         raise HTTPException(404, "Event not found")
-    if event.event_date < datetime.now():
+    if is_past_event(event.event_date):
         raise HTTPException(400, "This event has already happened")
 
     unique_ids = list(dict.fromkeys(seat_ids))

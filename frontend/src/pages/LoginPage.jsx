@@ -30,7 +30,10 @@ export default function LoginPage() {
 
   const destination = location.state?.from || '/';
   const reason = location.state?.reason || '';
-  const showDemoButtons = import.meta.env.DEV || isMockMode;
+  const showDemoButtons =
+    import.meta.env.DEV ||
+    isMockMode ||
+    import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true';
 
   const redirectAfterAuth = (user) => {
     if (location.state?.from) {
