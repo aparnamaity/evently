@@ -48,6 +48,12 @@ class Event(Base):
             return self.organizer.name
         return "Evently Curated"
 
+    @property
+    def organizer_email(self) -> str | None:
+        if self.organizer and self.organizer.email:
+            return self.organizer.email
+        return None
+
 
 class TicketType(Base):
     __tablename__ = "ticket_types"

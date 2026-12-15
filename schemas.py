@@ -45,6 +45,7 @@ class EventOut(BaseModel):
     id: int
     organizer_id: Optional[int] = None
     organizer_name: Optional[str] = None
+    organizer_email: Optional[str] = None
     title: str
     artist: Optional[str] = None
     category: str

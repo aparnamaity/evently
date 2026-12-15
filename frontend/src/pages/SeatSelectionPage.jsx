@@ -53,7 +53,7 @@ export default function SeatSelectionPage() {
   // Selected seat IDs (DB integer IDs) + feedback toast
   const [selectedIds, setSelectedIds] = useState([]);
   const [notice, setNotice] = useState('');
-  const [activeSectionFilter, setActiveSectionFilter] = useState('ALL');
+  const [activeTierFilter, setActiveTierFilter] = useState('ALL');
 
   // Quantity & price-range filters + Best Available helper
   const [desiredQty, setDesiredQty] = useState(2);
@@ -156,15 +156,16 @@ export default function SeatSelectionPage() {
     });
   }, [allSeats, selectedIds.length]);
 
-  // Group flat backend seats into rows with section headers
+  // Group flat backend seats into rows with section headers using exact ticket_type_id
   const rowsWithSections = useMemo(() => {
     const map = new Map();
     for (const seat of allSeats) {
       if (!map.has(seat.row_label)) {
         map.set(seat.row_label, {
           rowLabel: seat.row_label,
-          section: seat.section,
-          tierName: seat.tier_name,
+          section: seat.tier_name || seat.section,
+          tierName: seat.tier_name || seat.section,
+          ticketTypeId: seat.ticket_type_id,
           price: seat.price,
           curveOffset: seat.curve_offset || 0,
           seats: [],
@@ -174,9 +175,22 @@ export default function SeatSelectionPage() {
     }
     return Array.from(map.values()).map((r, idx, arr) => ({
       ...r,
-      isSectionStart: idx === 0 || arr[idx - 1].section !== r.section,
+      isSectionStart: idx === 0 || arr[idx - 1].ticketTypeId !== r.ticketTypeId,
     }));
   }, [allSeats]);
+
+  // Fit large venues cleanly on initial load without clipping Stage or bottom rows
+  const didAutoFitRef = useRef(false);
+  useEffect(() => {
+    if (didAutoFitRef.current || rowsWithSections.length === 0) return;
+    didAutoFitRef.current = true;
+    const maxCols = Math.max(...rowsWithSections.map((r) => r.seats.length));
+    if (rowsWithSections.length > 14 || maxCols > 16) {
+      setZoom(0.75);
+    } else if (rowsWithSections.length > 9 || maxCols > 14) {
+      setZoom(0.88);
+    }
+  }, [rowsWithSections]);
 
   const selectedSeats = useMemo(
     () => allSeats.filter((s) => selectedIds.includes(s.id)),
@@ -225,7 +239,7 @@ export default function SeatSelectionPage() {
       (s) =>
         isSeatSelectable(s) &&
         s.price <= maxPrice &&
-        (activeSectionFilter === 'ALL' || s.section === activeSectionFilter) &&
+        (activeTierFilter === 'ALL' || String(s.ticket_type_id) === String(activeTierFilter)) &&
         (!accessibleOnly || s.is_accessible)
     );
 
@@ -243,7 +257,7 @@ export default function SeatSelectionPage() {
         (s) =>
           isSeatSelectable(s) &&
           s.price <= maxPrice &&
-          (activeSectionFilter === 'ALL' || s.section === activeSectionFilter) &&
+          (activeTierFilter === 'ALL' || String(s.ticket_type_id) === String(activeTierFilter)) &&
           (!accessibleOnly || s.is_accessible)
       );
       const mid = (row.seats.length + 1) / 2;
@@ -584,20 +598,20 @@ export default function SeatSelectionPage() {
         </div>
       </div>
 
-      {/* Section Category Overview Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      {/* Dynamic Ticket Tier Overview Strip (exact configured tiers) */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         {sections.map((sec) => {
-          const isActive = activeSectionFilter === sec.section;
+          const isActive = String(activeTierFilter) === String(sec.ticket_type_id);
           const toneClass =
-            SECTION_BADGES[sec.section] || 'border-white/15 bg-white/5 text-slate-200';
+            SECTION_BADGES[sec.tier_name] || 'border-white/15 bg-white/5 text-slate-200';
           return (
             <button
-              key={`${sec.section}-${sec.ticket_type_id}`}
+              key={sec.ticket_type_id}
               type="button"
               onClick={() => {
                 playClick();
-                setActiveSectionFilter((prev) =>
-                  prev === sec.section ? 'ALL' : sec.section
+                setActiveTierFilter((prev) =>
+                  String(prev) === String(sec.ticket_type_id) ? 'ALL' : sec.ticket_type_id
                 );
               }}
               className={`p-3.5 rounded-2xl border text-left transition-all ${
@@ -607,16 +621,16 @@ export default function SeatSelectionPage() {
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="font-display font-bold text-sm text-white">
-                  {sec.section}
+                <span className="font-display font-bold text-sm text-white truncate">
+                  {sec.tier_name}
                 </span>
-                <span className="text-xs font-extrabold text-brand-fuchsia">
+                <span className="text-xs font-extrabold text-brand-fuchsia shrink-0">
                   {formatINR(sec.price)}
                 </span>
               </div>
               <div className="mt-1 flex items-center justify-between text-[11px] text-slate-300">
-                <span>{sec.tier_name}</span>
                 <span>{sec.available_seats} avail</span>
+                <span className="text-slate-400">{sec.total_seats} total</span>
               </div>
             </button>
           );
@@ -777,11 +791,11 @@ export default function SeatSelectionPage() {
             onTouchStart={onTouchStart}
             onTouchMove={onTouchMove}
             onTouchEnd={onTouchEnd}
-            className="relative h-[470px] sm:h-[560px] rounded-2xl bg-surface-950/90 border border-white/10 overflow-hidden touch-none cursor-grab active:cursor-grabbing select-none"
+            className="relative h-[470px] sm:h-[580px] rounded-2xl bg-surface-950/90 border border-white/10 overflow-auto touch-none cursor-grab active:cursor-grabbing select-none"
           >
             {/* Mini-Map Overlay */}
             <div
-              className="hidden sm:flex flex-col gap-1 absolute top-3 right-3 z-20 p-2 rounded-xl bg-surface-900/90 border border-white/15 w-28 pointer-events-none"
+              className="hidden sm:flex flex-col gap-1 sticky top-3 float-right mr-3 z-20 p-2 rounded-xl bg-surface-900/90 border border-white/15 w-28 pointer-events-none"
               aria-hidden="true"
             >
               <div className="flex items-center justify-between text-[9px] uppercase tracking-wider text-slate-400">
@@ -806,10 +820,10 @@ export default function SeatSelectionPage() {
 
             {/* Stage & Section Rows */}
             <div
-              className="w-full h-full flex flex-col items-center justify-center transition-transform duration-75 px-4"
+              className="min-w-max min-h-full py-8 px-6 flex flex-col items-center justify-start transition-transform duration-75"
               style={{
                 transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-                transformOrigin: 'center center',
+                transformOrigin: 'top center',
               }}
             >
               {/* Curved Stage */}
@@ -839,7 +853,8 @@ export default function SeatSelectionPage() {
               <div className="space-y-1.5">
                 {rowsWithSections.map((row) => {
                   const sectionDimmed =
-                    activeSectionFilter !== 'ALL' && row.section !== activeSectionFilter;
+                    activeTierFilter !== 'ALL' &&
+                    String(row.ticketTypeId) !== String(activeTierFilter);
 
                   return (
                     <div key={row.rowLabel} className="space-y-1">

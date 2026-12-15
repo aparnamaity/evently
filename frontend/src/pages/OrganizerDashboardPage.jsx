@@ -605,6 +605,21 @@ export default function OrganizerDashboardPage() {
                         </div>
                       )}
 
+                      {ev.ticket_types && ev.ticket_types.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 pt-0.5">
+                          {ev.ticket_types.map((tt) => (
+                            <span
+                              key={tt.id}
+                              className="px-2 py-0.5 rounded-lg bg-white/[0.06] border border-white/10 text-[11px] text-slate-200"
+                            >
+                              <strong className="text-white">{tt.name}</strong> ·{' '}
+                              {formatINR(tt.price)} · {tt.available_quantity}/
+                              {tt.total_quantity ?? tt.available_quantity}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
                       <div className="flex flex-wrap items-center gap-2 pt-1">
                         <Link
                           to={`/events/${ev.id}`}

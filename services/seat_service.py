@@ -36,22 +36,13 @@ def _layout_meta_for_event(event: Event) -> tuple[str, str]:
     return "arena", "MAIN STAGE"
 
 
-def _section_name_for_tier(tier_name: str, row_idx: int, total_rows: int) -> str:
-    low = (tier_name or "").lower()
-    if "vip" in low:
-        return "VIP"
-    if "premium" in low or "gold" in low:
-        return "Premium"
-    if "standard" in low or "silver" in low:
-        return "Standard"
-    if "balcony" in low or "gallery" in low:
-        return "Balcony"
-    if "economy" in low:
-        return "Economy"
-    # Fallback for "General" or custom names: split rear rows into Standard & Balcony/Economy
-    if row_idx >= max(2, total_rows - 2):
-        return "Economy"
-    return tier_name or "Standard"
+def _row_label_for_index(idx: int) -> str:
+    """Return A..Z, then AA, AB, ... so large venues never run out of row labels."""
+    if idx < 26:
+        return chr(65 + idx)
+    first = (idx // 26) - 1
+    second = idx % 26
+    return f"{chr(65 + first)}{chr(65 + second)}"
 
 
 def release_expired_holds(db: Session, event_id: Optional[int] = None) -> int:
@@ -95,49 +86,49 @@ def generate_venue_layout_for_event(
     db.add(layout)
     db.flush()
 
+    # Preserve highest-priced tiers near the front stage
     ticket_types = sorted(
         list(event.ticket_types or []),
-        key=lambda t: t.price,
-        reverse=True,
+        key=lambda t: (-t.price, t.id),
     )
     if not ticket_types:
         db.commit()
         db.refresh(layout)
         return layout
 
-    # Build realistic rows for each tier from front (highest price) to back (lowest price)
-    row_letters = list("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
     row_cursor = 0
     seats_to_add: List[VenueSeat] = []
 
-    for tier_idx, tt in enumerate(ticket_types):
-        # Target up to 44 mapped seats per tier so the interactive SVG/DOM map stays crisp
-        seat_budget = max(6, min(tt.total_quantity or 20, 44))
-        # Choose balanced row width (10-16 seats per row)
-        if tier_idx == 0:
-            row_width = 10 if seat_budget <= 20 else 12
-        elif tier_idx == 1:
-            row_width = 12 if seat_budget <= 24 else 14
-        else:
-            row_width = 14 if seat_budget <= 28 else 16
+    for tt in ticket_types:
+        exact_qty = max(0, int(tt.total_quantity or 0))
+        if exact_qty == 0:
+            continue
 
-        remaining = seat_budget
-        while remaining > 0 and row_cursor < len(row_letters):
+        # Preserve the exact tier name configured by the organizer as the section name
+        exact_section_name = (tt.name or "General").strip()
+
+        # Choose balanced row width so every exact seat is generated cleanly without truncation
+        if exact_qty <= 16:
+            row_width = max(4, exact_qty)
+        elif exact_qty <= 36:
+            row_width = 12
+        elif exact_qty <= 72:
+            row_width = 16
+        else:
+            row_width = 20
+
+        remaining = exact_qty
+        while remaining > 0:
             count = min(row_width, remaining)
-            # Ensure even-ish minimum width if leftover is tiny
-            if count < 4 and remaining == count and seats_to_add:
-                break
-            row_label = row_letters[row_cursor]
-            section_name = _section_name_for_tier(tt.name, row_cursor, 8)
-            curve_offset = max(0, 12 - row_cursor * 2)
-            aisle_after_num = count // 2
+            row_label = _row_label_for_index(row_cursor)
+            curve_offset = max(0, 10 - row_cursor * 2)
+            aisle_after_num = count // 2 if count >= 4 else 0
 
             for num in range(1, count + 1):
                 seat_code = f"{row_label}{num}"
-                is_accessible = row_cursor in (2, 4) and num in (1, count)
+                is_accessible = row_cursor in (2, 4) and count >= 4 and num in (1, count)
                 is_blocked = False
-                if pre_block_seats and row_cursor == 3 and num in (1, count):
-                    # Sound/lighting console corner seats blocked from sale
+                if pre_block_seats and row_cursor == 3 and count >= 6 and num in (1, count):
                     is_blocked = True
 
                 seats_to_add.append(
@@ -146,19 +137,29 @@ def generate_venue_layout_for_event(
                         event_id=event.id,
                         ticket_type_id=tt.id,
                         seat_code=seat_code,
-                        section=section_name,
+                        section=exact_section_name,
                         row_label=row_label,
                         seat_number=num,
                         price=tt.price,
                         status="blocked" if is_blocked else "available",
                         is_accessible=is_accessible,
-                        is_aisle_after=(num == aisle_after_num),
+                        is_aisle_after=(aisle_after_num > 0 and num == aisle_after_num),
                         curve_offset=curve_offset,
                     )
                 )
 
             remaining -= count
             row_cursor += 1
+
+    # Sync TicketType.available_quantity with non-blocked seats if pre_block_seats blocked any
+    if pre_block_seats:
+        avail_by_tier = {}
+        for s in seats_to_add:
+            if s.status == "available":
+                avail_by_tier[s.ticket_type_id] = avail_by_tier.get(s.ticket_type_id, 0) + 1
+        for tt in ticket_types:
+            if tt.id in avail_by_tier:
+                tt.available_quantity = avail_by_tier[tt.id]
 
     db.add_all(seats_to_add)
     db.commit()
@@ -172,14 +173,15 @@ def _serialize_seat(seat: VenueSeat, tier_name_map: dict, current_user_id: Optio
         and current_user_id is not None
         and seat.held_by_user_id == current_user_id
     )
+    tier_name = tier_name_map.get(seat.ticket_type_id, seat.section)
     return schemas.SeatOut(
         id=seat.id,
         seat_code=seat.seat_code,
-        section=seat.section,
+        section=tier_name,
         row_label=seat.row_label,
         seat_number=seat.seat_number,
         ticket_type_id=seat.ticket_type_id,
-        tier_name=tier_name_map.get(seat.ticket_type_id, seat.section),
+        tier_name=tier_name,
         price=seat.price,
         status=seat.status,
         is_accessible=bool(seat.is_accessible),
@@ -200,27 +202,28 @@ def get_venue_layout(
     release_expired_holds(db, event_id=event_id)
     layout = db.query(VenueLayout).filter(VenueLayout.event_id == event_id).first()
     if not layout:
-        layout = generate_venue_layout_for_event(db, event, pre_block_seats=True)
+        layout = generate_venue_layout_for_event(db, event, pre_block_seats=False)
 
     seats = (
         db.query(VenueSeat)
         .filter(VenueSeat.layout_id == layout.id)
-        .order_by(VenueSeat.row_label, VenueSeat.seat_number)
+        .order_by(VenueSeat.id)
         .all()
     )
 
     tier_name_map = {tt.id: tt.name for tt in (event.ticket_types or [])}
     current_user_id = current_user.id if current_user else None
 
-    # Build section summaries preserving front-to-back row order
+    # One section summary per configured TicketType (exact name, no duplicates)
     sections_dict = {}
     for s in seats:
-        key = (s.section, s.ticket_type_id)
-        if key not in sections_dict:
-            sections_dict[key] = {
-                "section": s.section,
-                "ticket_type_id": s.ticket_type_id,
-                "tier_name": tier_name_map.get(s.ticket_type_id, s.section),
+        tt_id = s.ticket_type_id
+        exact_name = tier_name_map.get(tt_id, s.section)
+        if tt_id not in sections_dict:
+            sections_dict[tt_id] = {
+                "section": exact_name,
+                "ticket_type_id": tt_id,
+                "tier_name": exact_name,
                 "price": s.price,
                 "total_seats": 0,
                 "available_seats": 0,
@@ -228,7 +231,7 @@ def get_venue_layout(
                 "held_seats": 0,
                 "blocked_seats": 0,
             }
-        bucket = sections_dict[key]
+        bucket = sections_dict[tt_id]
         bucket["total_seats"] += 1
         if s.status == "available":
             bucket["available_seats"] += 1
@@ -272,7 +275,6 @@ def hold_seats(
     expires_at_naive = _utc_now_naive() + timedelta(seconds=HOLD_DURATION_SECONDS)
 
     try:
-        # Release any prior active hold owned by this user for this event before placing a fresh hold
         (
             db.query(VenueSeat)
             .filter(
@@ -311,7 +313,6 @@ def hold_seats(
 
         if updated != len(unique_ids):
             db.rollback()
-            # Inspect which seats could not be held to provide a clear error message
             seats_found = (
                 db.query(VenueSeat)
                 .filter(VenueSeat.event_id == event_id, VenueSeat.id.in_(unique_ids))
@@ -335,7 +336,7 @@ def hold_seats(
     held_seats = (
         db.query(VenueSeat)
         .filter(VenueSeat.id.in_(unique_ids))
-        .order_by(VenueSeat.row_label, VenueSeat.seat_number)
+        .order_by(VenueSeat.id)
         .all()
     )
     tier_name_map = {tt.id: tt.name for tt in (event.ticket_types or [])}

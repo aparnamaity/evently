@@ -135,6 +135,38 @@ export async function getAdminOverview() {
   return request('/admin/dashboard');
 }
 
+export async function getAdminEventDetails(eventId) {
+  if (USE_MOCK) {
+    await mockDelay(180, 280);
+    const ev = mockStore.events.find((e) => String(e.id) === String(eventId));
+    if (!ev) throw new Error('Event not found');
+    const org = mockStore.usersByRole.organizer;
+    return {
+      ...structuredClone(ev),
+      organizer: org,
+      tier_inventory: (ev.ticket_types || []).map((tt) => ({
+        id: tt.id,
+        name: tt.name,
+        price: tt.price,
+        total_quantity: tt.total_quantity || tt.available_quantity,
+        available_quantity: tt.available_quantity,
+        booked_quantity: Math.max(
+          0,
+          (tt.total_quantity || tt.available_quantity) - tt.available_quantity
+        ),
+        total_seats: tt.total_quantity || tt.available_quantity,
+        available_seats: tt.available_quantity,
+        held_seats: 0,
+        booked_seats: 0,
+        blocked_seats: 0,
+      })),
+      seat_stats: { total: 0, available: 0, held: 0, booked: 0, blocked: 0 },
+    };
+  }
+
+  return request(`/admin/events/${eventId}`);
+}
+
 export async function moderateEvent(eventId, status) {
   if (USE_MOCK) {
     await mockDelay(280, 420);

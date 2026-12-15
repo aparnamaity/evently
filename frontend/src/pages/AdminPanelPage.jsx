@@ -1,23 +1,38 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Armchair,
+  ArrowLeft,
   BarChart3,
   Calendar,
   Check,
+  Clock,
+  Eye,
   IndianRupee,
+  Mail,
   MapPin,
   Search,
   ShieldCheck,
   Sparkles,
   Ticket,
+  User,
   Users,
   X,
 } from 'lucide-react';
-import { getAdminOverview, moderateEvent, updateUserRole } from '../api/organizer';
+import {
+  getAdminEventDetails,
+  getAdminOverview,
+  moderateEvent,
+  updateUserRole,
+} from '../api/organizer';
 import { useAuth } from '../context/AuthContext';
 import { useJourney } from '../context/JourneyContext';
 import { useSound } from '../hooks/useSound';
-import { formatEventDate, formatINR, getPriceRange } from '../utils/formatters';
+import {
+  formatEventDate,
+  formatEventTime,
+  formatINR,
+  getPriceRange,
+} from '../utils/formatters';
 import EventPoster from '../components/EventPoster';
 import { EmptyState, ErrorState } from '../components/States';
 
@@ -37,6 +52,11 @@ export default function AdminPanelPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState('overview');
+
+  // Selected event detail inspection
+  const [selectedEventDetail, setSelectedEventDetail] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState('');
 
   const [busyId, setBusyId] = useState(null);
   const [roleBusyId, setRoleBusyId] = useState(null);
@@ -69,12 +89,31 @@ export default function AdminPanelPage() {
     loadOverview();
   }, [loadOverview]);
 
+  const openEventDetails = async (eventId) => {
+    playClick();
+    setDetailLoading(true);
+    setDetailError('');
+    try {
+      const details = await getAdminEventDetails(eventId);
+      setSelectedEventDetail(details);
+    } catch (err) {
+      playError();
+      setDetailError(err.message || 'Could not load event details.');
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
   const handleModerate = async (eventId, status) => {
     playClick();
     setBusyId(eventId);
     try {
       await moderateEvent(eventId, status);
       if (status === 'approved') playSuccess();
+      if (selectedEventDetail && selectedEventDetail.id === eventId) {
+        const refreshed = await getAdminEventDetails(eventId);
+        setSelectedEventDetail(refreshed);
+      }
       await loadOverview();
     } catch (err) {
       playError();
@@ -156,6 +195,233 @@ export default function AdminPanelPage() {
   } = overview;
   const maxCityCount = Math.max(1, ...city_breakdown.map((c) => c.count));
 
+  // Admin Event Detail Inspection View
+  if (detailLoading || selectedEventDetail || detailError) {
+    const ev = selectedEventDetail;
+    const tiers = ev?.tier_inventory || [];
+    const evSeats = ev?.seat_stats || { total: 0, available: 0, held: 0, booked: 0, blocked: 0 };
+
+    return (
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-20 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              playClick();
+              setSelectedEventDetail(null);
+              setDetailError('');
+            }}
+            className="btn-secondary !min-h-[42px] text-sm"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Back to {activeTab === 'overview' ? 'Pending Approvals' : 'Events Moderation'}
+          </button>
+
+          {ev && ev.status !== 'cancelled' && (
+            <div className="flex items-center gap-2.5">
+              {ev.status !== 'approved' && (
+                <button
+                  type="button"
+                  disabled={busyId === ev.id}
+                  onClick={() => handleModerate(ev.id, 'approved')}
+                  className="btn-primary !min-h-[42px] text-xs sm:text-sm"
+                >
+                  <Check className="w-4 h-4" />
+                  {busyId === ev.id ? 'Updating...' : 'Approve Event'}
+                </button>
+              )}
+              {ev.status !== 'rejected' && (
+                <button
+                  type="button"
+                  disabled={busyId === ev.id}
+                  onClick={() => handleModerate(ev.id, 'rejected')}
+                  className="btn-secondary !min-h-[42px] text-xs sm:text-sm text-rose-300 border-rose-500/35 hover:bg-rose-500/20"
+                >
+                  <X className="w-4 h-4" />
+                  {busyId === ev.id ? 'Updating...' : 'Reject Event'}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {detailLoading ? (
+          <div className="glass-card p-8 animate-pulse space-y-4">
+            <div className="h-8 w-1/2 bg-white/10 rounded-xl" />
+            <div className="h-56 bg-white/10 rounded-2xl" />
+          </div>
+        ) : detailError ? (
+          <ErrorState
+            message={detailError}
+            onRetry={() => {
+              setDetailError('');
+              setSelectedEventDetail(null);
+            }}
+          />
+        ) : ev ? (
+          <div className="space-y-6">
+            <div className="glass-card p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              {/* Poster */}
+              <div className="lg:col-span-4 aspect-[3/4] rounded-2xl overflow-hidden border border-white/15 bg-navy-950">
+                <EventPoster event={ev} size="lg" eager />
+              </div>
+
+              {/* Event Metadata & Organizer Details */}
+              <div className="lg:col-span-8 space-y-5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`px-3 py-1 rounded-full text-xs font-bold capitalize ${
+                      ev.status === 'approved'
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/35'
+                        : ev.status === 'rejected'
+                        ? 'bg-rose-500/20 text-rose-300 border border-rose-400/35'
+                        : ev.status === 'cancelled'
+                        ? 'bg-slate-600/30 text-slate-300 border border-slate-500/35'
+                        : 'bg-amber-500/20 text-amber-300 border border-amber-400/35'
+                    }`}
+                  >
+                    {ev.status}
+                  </span>
+                  <span className="px-3 py-1 rounded-full text-xs font-semibold bg-white/10 text-slate-200 border border-white/15">
+                    {ev.category}
+                  </span>
+                  <span className="text-xs font-mono text-slate-400">Event #{ev.id}</span>
+                </div>
+
+                <div>
+                  <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-white">
+                    {ev.title}
+                  </h1>
+                  {ev.artist && (
+                    <p className="text-base font-semibold text-brand-fuchsia mt-1">{ev.artist}</p>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                  <div className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10 flex items-start gap-3">
+                    <Calendar className="w-4 h-4 text-brand-violet shrink-0 mt-0.5" />
+                    <div>
+                      <span className="text-xs text-slate-400 block">Date &amp; Time</span>
+                      <span className="font-semibold text-white">
+                        {formatEventDate(ev.event_date)}
+                      </span>
+                      <span className="text-xs text-slate-300 block mt-0.5">
+                        <Clock className="w-3 h-3 inline mr-1" />
+                        {formatEventTime(ev.event_date)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10 flex items-start gap-3">
+                    <MapPin className="w-4 h-4 text-brand-magenta shrink-0 mt-0.5" />
+                    <div>
+                      <span className="text-xs text-slate-400 block">Venue &amp; City</span>
+                      <span className="font-semibold text-white">{ev.venue}</span>
+                      <span className="text-xs text-slate-300 block mt-0.5">{ev.city}, India</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Organizer Card */}
+                <div className="p-4 rounded-2xl bg-[#101B3D]/70 border border-brand-violet/25 flex flex-wrap items-center justify-between gap-3 text-sm">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-brand-gradient flex items-center justify-center text-white shrink-0">
+                      <User className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <span className="text-xs text-slate-400 block">Submitted by Organizer</span>
+                      <span className="font-semibold text-white">
+                        {ev.organizer?.name || ev.organizer_name || 'Evently Organizer'}
+                      </span>
+                    </div>
+                  </div>
+                  {(ev.organizer?.email || ev.organizer_email) && (
+                    <span className="inline-flex items-center gap-1.5 text-xs text-slate-300">
+                      <Mail className="w-3.5 h-3.5 text-brand-magenta" />
+                      {ev.organizer?.email || ev.organizer_email}
+                    </span>
+                  )}
+                </div>
+
+                <div>
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                    Event Description
+                  </h2>
+                  <p className="text-sm text-slate-200 leading-relaxed">
+                    {ev.description || 'No description provided.'}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Configured Ticket Tiers & Live Seat Inventory */}
+            <div className="glass-card p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display font-bold text-xl text-white">
+                    Configured Ticket Tiers &amp; Seat Inventory
+                  </h2>
+                  <p className="text-xs text-slate-400">
+                    Exact categories, prices, and quantities configured by the organizer
+                  </p>
+                </div>
+                {evSeats.total > 0 && (
+                  <div className="flex flex-wrap gap-2 text-xs font-semibold">
+                    <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300">
+                      {evSeats.available} Avail
+                    </span>
+                    <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300">
+                      {evSeats.held} Held
+                    </span>
+                    <span className="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-300">
+                      {evSeats.booked} Booked
+                    </span>
+                    {evSeats.blocked > 0 && (
+                      <span className="px-2.5 py-1 rounded-lg bg-slate-600/30 text-slate-300">
+                        {evSeats.blocked} Blocked
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-white/10 text-xs uppercase tracking-wider text-slate-400">
+                      <th className="py-3 pr-4">Ticket Tier</th>
+                      <th className="py-3 pr-4">Price</th>
+                      <th className="py-3 pr-4">Total Seats</th>
+                      <th className="py-3 pr-4">Available</th>
+                      <th className="py-3 pr-4">Held</th>
+                      <th className="py-3">Booked</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/5">
+                    {tiers.map((tier) => (
+                      <tr key={tier.id} className="hover:bg-white/[0.03]">
+                        <td className="py-3 pr-4 font-bold text-white">{tier.name}</td>
+                        <td className="py-3 pr-4 font-semibold text-brand-fuchsia">
+                          {formatINR(tier.price)}
+                        </td>
+                        <td className="py-3 pr-4 text-slate-200">{tier.total_quantity}</td>
+                        <td className="py-3 pr-4 text-emerald-300 font-semibold">
+                          {tier.available_seats}
+                        </td>
+                        <td className="py-3 pr-4 text-amber-300">{tier.held_seats}</td>
+                        <td className="py-3 text-rose-300 font-semibold">{tier.booked_seats}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-20 space-y-6">
       <div>
@@ -234,7 +500,6 @@ export default function AdminPanelPage() {
       {/* TAB 1: Overview & Pending Approvals */}
       {activeTab === 'overview' && (
         <div className="space-y-6">
-          {/* Live Venue Seat Inventory Summary */}
           {seat_stats && seat_stats.total > 0 && (
             <section className="glass-card p-5 flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-2.5">
@@ -281,7 +546,16 @@ export default function AdminPanelPage() {
                   {pending_events.map((ev) => (
                     <div
                       key={ev.id}
-                      className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                      onClick={() => openEventDetails(ev.id)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          openEventDetails(ev.id);
+                        }
+                      }}
+                      className="p-4 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 hover:border-brand-violet/45 flex flex-col sm:flex-row sm:items-center justify-between gap-4 cursor-pointer transition-colors"
                     >
                       <div className="flex items-center gap-3.5 min-w-0">
                         <div className="w-14 aspect-[3/4] rounded-xl overflow-hidden border border-white/15 shrink-0 bg-navy-950">
@@ -305,12 +579,23 @@ export default function AdminPanelPage() {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div
+                        className="flex flex-wrap items-center gap-2 shrink-0"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => openEventDetails(ev.id)}
+                          className="btn-secondary !min-h-[38px] !px-3 text-xs"
+                        >
+                          <Eye className="w-3.5 h-3.5 text-brand-violet" />
+                          View Details
+                        </button>
                         <button
                           type="button"
                           disabled={busyId === ev.id}
                           onClick={() => handleModerate(ev.id, 'approved')}
-                          className="btn-primary !min-h-[40px] !px-3.5 text-xs"
+                          className="btn-primary !min-h-[38px] !px-3 text-xs"
                         >
                           <Check className="w-4 h-4" />
                           Approve
@@ -319,7 +604,7 @@ export default function AdminPanelPage() {
                           type="button"
                           disabled={busyId === ev.id}
                           onClick={() => handleModerate(ev.id, 'rejected')}
-                          className="btn-secondary !min-h-[40px] !px-3.5 text-xs text-rose-300 border-rose-500/30 hover:bg-rose-500/20"
+                          className="btn-secondary !min-h-[38px] !px-3 text-xs text-rose-300 border-rose-500/30 hover:bg-rose-500/20"
                         >
                           <X className="w-4 h-4" />
                           Reject
@@ -401,7 +686,16 @@ export default function AdminPanelPage() {
               {filteredEvents.map((ev) => (
                 <div
                   key={ev.id}
-                  className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 flex items-center justify-between gap-3 text-sm"
+                  onClick={() => openEventDetails(ev.id)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      openEventDetails(ev.id);
+                    }
+                  }}
+                  className="p-3.5 rounded-2xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/10 hover:border-brand-violet/40 flex items-center justify-between gap-3 text-sm cursor-pointer transition-colors"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-11 aspect-[3/4] rounded-xl overflow-hidden border border-white/10 shrink-0 bg-navy-950">
@@ -414,7 +708,18 @@ export default function AdminPanelPage() {
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div
+                    className="flex items-center gap-1.5 shrink-0"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => openEventDetails(ev.id)}
+                      className="min-h-[34px] px-2.5 rounded-lg bg-white/10 text-slate-200 hover:bg-white/20 text-xs font-semibold inline-flex items-center gap-1"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      Details
+                    </button>
                     {ev.status !== 'approved' && ev.status !== 'cancelled' && (
                       <button
                         type="button"

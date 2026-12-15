@@ -99,6 +99,60 @@ def list_events(
     return q.order_by(Event.event_date).all()
 
 
+@router.get("/events/{event_id}")
+def get_admin_event_details(
+    event_id: int,
+    db: Session = Depends(get_db),
+    user=Depends(require_role("admin")),
+):
+    event = db.get(Event, event_id)
+    if not event:
+        raise HTTPException(404, "Event not found")
+
+    layout_data = seat_service.get_venue_layout(db, event_id, current_user=user)
+    sections_by_tid = {s.ticket_type_id: s for s in layout_data.sections}
+
+    tier_inventory = []
+    for tt in event.ticket_types or []:
+        sec = sections_by_tid.get(tt.id)
+        total_qty = tt.total_quantity if tt.total_quantity is not None else (sec.total_seats if sec else tt.available_quantity)
+        avail_qty = tt.available_quantity or 0
+        tier_inventory.append(
+            {
+                "id": tt.id,
+                "name": tt.name,
+                "price": tt.price,
+                "total_quantity": total_qty,
+                "available_quantity": avail_qty,
+                "booked_quantity": max(0, total_qty - avail_qty),
+                "total_seats": sec.total_seats if sec else total_qty,
+                "available_seats": sec.available_seats if sec else avail_qty,
+                "held_seats": sec.held_seats if sec else 0,
+                "booked_seats": sec.booked_seats if sec else max(0, total_qty - avail_qty),
+                "blocked_seats": sec.blocked_seats if sec else 0,
+            }
+        )
+
+    seats = layout_data.seats
+    seat_stats = {
+        "total": len(seats),
+        "available": sum(1 for s in seats if s.status == "available"),
+        "held": sum(1 for s in seats if s.status == "held"),
+        "booked": sum(1 for s in seats if s.status == "booked"),
+        "blocked": sum(1 for s in seats if s.status == "blocked"),
+    }
+
+    ev_out = schemas.EventOut.model_validate(event).model_dump()
+    ev_out["organizer"] = {
+        "id": event.organizer.id if event.organizer else event.organizer_id,
+        "name": event.organizer_name,
+        "email": event.organizer_email,
+    }
+    ev_out["tier_inventory"] = tier_inventory
+    ev_out["seat_stats"] = seat_stats
+    return ev_out
+
+
 @router.patch("/events/{event_id}", response_model=schemas.EventOut)
 @router.patch("/events/{event_id}/status", response_model=schemas.EventOut)
 def set_event_status(

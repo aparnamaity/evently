@@ -43,78 +43,52 @@ export function generateSeatLayout(event) {
   if (!event) return { rows: [], sections: [], totalSeats: 0 };
 
   const rand = createSeededRandom(event.id);
-  const ticketTypes = event.ticket_types || [];
+  const ticketTypes = [...(event.ticket_types || [])].sort((a, b) => b.price - a.price);
 
-  const findTier = (name, fallbackPrice) =>
-    ticketTypes.find((t) => t.name.toLowerCase() === name.toLowerCase()) || {
-      id: `${event.id}-${name}`,
-      name,
-      price: fallbackPrice,
-      available_quantity: 20,
-    };
+  const rowBlueprint = [];
+  let rowIdx = 0;
 
-  const vipType = findTier('VIP', 3999);
-  const premiumType = findTier('Premium', 2199);
-  const generalType = findTier('General', 999);
-
-  // Venue configuration: curved stage at top -> VIP (A-B) -> Premium (C-E) -> General (F-H)
-  const rowBlueprint = [
-    { rowLabel: 'A', count: 10, tier: vipType, curveOffset: 12 },
-    { rowLabel: 'B', count: 12, tier: vipType, curveOffset: 8 },
-    { rowLabel: 'C', count: 14, tier: premiumType, curveOffset: 6 },
-    { rowLabel: 'D', count: 14, tier: premiumType, curveOffset: 4 },
-    { rowLabel: 'E', count: 14, tier: premiumType, curveOffset: 2 },
-    { rowLabel: 'F', count: 16, tier: generalType, curveOffset: 0 },
-    { rowLabel: 'G', count: 16, tier: generalType, curveOffset: 0 },
-    { rowLabel: 'H', count: 16, tier: generalType, curveOffset: 0 },
-  ];
-
-  // Track how many available seats remain per tier so Sold Out tiers actually show 0 available seats
-  const tierRemainingCap = {
-    VIP: vipType.available_quantity,
-    Premium: premiumType.available_quantity,
-    General: generalType.available_quantity,
-  };
-
-  // Pre-count seats per tier to decide realistic booked ratio
-  const tierSeatCounts = rowBlueprint.reduce((acc, r) => {
-    acc[r.tier.name] = (acc[r.tier.name] || 0) + r.count;
-    return acc;
-  }, {});
+  ticketTypes.forEach((tt) => {
+    const exactQty = Math.max(0, Number(tt.total_quantity ?? tt.available_quantity ?? 0));
+    const width = exactQty <= 16 ? Math.max(4, exactQty) : exactQty <= 40 ? 12 : 16;
+    let remaining = exactQty;
+    while (remaining > 0) {
+      const count = Math.min(width, remaining);
+      rowBlueprint.push({
+        rowLabel: String.fromCharCode(65 + (rowIdx % 26)),
+        count,
+        tier: tt,
+        curveOffset: Math.max(0, 12 - rowIdx * 2),
+      });
+      remaining -= count;
+      rowIdx += 1;
+    }
+  });
 
   const rows = rowBlueprint.map((rowCfg) => {
     const seats = [];
     const tierName = rowCfg.tier.name;
-    const totalInTier = tierSeatCounts[tierName] || 20;
-    const availRatio = Math.min(1, (tierRemainingCap[tierName] || 0) / totalInTier);
+    const availRatio = Math.min(
+      1,
+      (rowCfg.tier.available_quantity || 0) / Math.max(1, rowCfg.tier.total_quantity || rowCfg.tier.available_quantity || 1)
+    );
 
     for (let num = 1; num <= rowCfg.count; num += 1) {
       const seatId = `${rowCfg.rowLabel}${num}`;
-      // Place accessible seats on outer aisle positions in rows C and F
       const isAccessible =
         (rowCfg.rowLabel === 'C' || rowCfg.rowLabel === 'F') &&
         (num === 1 || num === rowCfg.count);
 
-      // Determine seat state deterministically
       let status = 'available';
-      if (tierRemainingCap[tierName] <= 0) {
+      if ((rowCfg.tier.available_quantity || 0) <= 0) {
         status = 'booked';
-      } else {
-        const roll = rand();
-        if (roll > availRatio + 0.15) {
-          status = 'booked';
-        } else if (roll > availRatio + 0.05) {
-          status = 'held';
-        }
+      } else if (rand() > availRatio) {
+        status = 'booked';
       }
 
-      // Add a center aisle gap for realism
-      const isAisleAfter = num === Math.floor(rowCfg.count / 2);
-
-      // Score used by "Best available" algorithm: center seats closer to stage score higher
+      const isAisleAfter = rowCfg.count >= 4 && num === Math.floor(rowCfg.count / 2);
       const centerDist = Math.abs(num - (rowCfg.count + 1) / 2);
-      const rowWeight = rowCfg.rowLabel.charCodeAt(0) - 65;
-      const qualityScore = 100 - rowWeight * 10 - centerDist * 3;
+      const qualityScore = 100 - (rowCfg.rowLabel.charCodeAt(0) - 65) * 8 - centerDist * 3;
 
       seats.push({
         id: seatId,
@@ -140,7 +114,7 @@ export function generateSeatLayout(event) {
 
   return {
     rows,
-    sections: [vipType, premiumType, generalType],
+    sections: ticketTypes,
     totalSeats: rows.reduce((sum, r) => sum + r.seats.length, 0),
   };
 }

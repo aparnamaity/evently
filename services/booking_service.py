@@ -256,10 +256,33 @@ def _create_quick_booking(db: Session, user, event: Event, data: schemas.Booking
     try:
         subtotal = 0
         lines = []
+        layout = db.query(VenueLayout).filter(VenueLayout.event_id == event.id).first()
+
         for tt_id, qty in wanted.items():
             tt = db.get(TicketType, tt_id)
             if not tt or tt.event_id != event.id:
                 raise HTTPException(400, f"Ticket type {tt_id} does not belong to this event")
+
+            # Verify enough unheld, unbooked seats exist before claiming stock
+            assigned_seats = []
+            if layout:
+                candidate_seats = (
+                    db.query(VenueSeat)
+                    .filter(
+                        VenueSeat.event_id == event.id,
+                        VenueSeat.ticket_type_id == tt.id,
+                        VenueSeat.status == "available",
+                    )
+                    .order_by(VenueSeat.id)
+                    .limit(qty)
+                    .all()
+                )
+                if len(candidate_seats) < qty:
+                    raise HTTPException(
+                        409,
+                        f"Only {len(candidate_seats)} {tt.name} seat(s) currently available (others may be held or booked).",
+                    )
+                assigned_seats = candidate_seats
 
             updated = (
                 db.query(TicketType)
@@ -273,7 +296,7 @@ def _create_quick_booking(db: Session, user, event: Event, data: schemas.Booking
                 raise HTTPException(409, f"Not enough {tt.name} tickets left")
 
             subtotal += tt.price * qty
-            lines.append((tt, qty))
+            lines.append((tt, qty, assigned_seats))
 
         convenience_fee = round(subtotal * 0.04)
         total_amount = subtotal + convenience_fee
@@ -306,41 +329,28 @@ def _create_quick_booking(db: Session, user, event: Event, data: schemas.Booking
         )
         db.add(payment)
 
-        # Auto-assign available venue seats for this tier if a layout exists so Quick Book & Seat Map stay synced
-        layout = db.query(VenueLayout).filter(VenueLayout.event_id == event.id).first()
-
-        for tt, qty in lines:
-            assigned_seats = []
-            if layout:
-                candidate_seats = (
+        for tt, qty, assigned_seats in lines:
+            if assigned_seats:
+                candidate_ids = [cs.id for cs in assigned_seats]
+                claimed = (
                     db.query(VenueSeat)
                     .filter(
-                        VenueSeat.event_id == event.id,
-                        VenueSeat.ticket_type_id == tt.id,
+                        VenueSeat.id.in_(candidate_ids),
                         VenueSeat.status == "available",
                     )
-                    .order_by(VenueSeat.row_label, VenueSeat.seat_number)
-                    .limit(qty)
-                    .all()
-                )
-                if candidate_seats:
-                    candidate_ids = [cs.id for cs in candidate_seats]
-                    claimed = (
-                        db.query(VenueSeat)
-                        .filter(
-                            VenueSeat.id.in_(candidate_ids),
-                            VenueSeat.status == "available",
-                        )
-                        .update(
-                            {
-                                VenueSeat.status: "booked",
-                                VenueSeat.booking_id: booking.id,
-                            },
-                            synchronize_session=False,
-                        )
+                    .update(
+                        {
+                            VenueSeat.status: "booked",
+                            VenueSeat.booking_id: booking.id,
+                        },
+                        synchronize_session=False,
                     )
-                    if claimed == len(candidate_ids):
-                        assigned_seats = candidate_seats
+                )
+                if claimed != len(candidate_ids):
+                    raise HTTPException(
+                        409,
+                        f"Selected {tt.name} seats were claimed by another customer. Please retry.",
+                    )
 
             for idx in range(qty):
                 seat_obj = assigned_seats[idx] if idx < len(assigned_seats) else None
@@ -350,7 +360,7 @@ def _create_quick_booking(db: Session, user, event: Event, data: schemas.Booking
                         ticket_type_id=tt.id,
                         venue_seat_id=seat_obj.id if seat_obj else None,
                         seat_label=seat_obj.seat_code if seat_obj else f"{tt.name[:3].upper()}-{idx + 1}",
-                        section_name=seat_obj.section if seat_obj else tt.name,
+                        section_name=tt.name,
                         row_label=seat_obj.row_label if seat_obj else None,
                         seat_number=seat_obj.seat_number if seat_obj else None,
                         price=tt.price,
