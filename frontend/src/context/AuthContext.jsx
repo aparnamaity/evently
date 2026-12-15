@@ -52,7 +52,20 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback(() => {
     authApi.logout();
+    try {
+      window.sessionStorage.removeItem('evently_checkout_draft');
+      window.sessionStorage.removeItem('evently_pending_seat_selection');
+    } catch {
+      // Ignore storage errors
+    }
     setUser(null);
+  }, []);
+
+  const demoLogin = useCallback(async (role) => {
+    const res = await authApi.demoLogin(role);
+    const me = res?.user || (await authApi.getMe());
+    setUser(me);
+    return me;
   }, []);
 
   const switchRole = useCallback(async (role) => {
@@ -70,10 +83,11 @@ export function AuthProvider({ children }) {
       login,
       signup,
       logout,
+      demoLogin,
       switchRole,
       isMockMode: USE_MOCK,
     }),
-    [user, loading, login, signup, logout, switchRole]
+    [user, loading, login, signup, logout, demoLogin, switchRole]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

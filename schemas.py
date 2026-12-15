@@ -81,6 +81,10 @@ class TokenOut(BaseModel):
     user: UserOut
 
 
+class DemoLoginIn(BaseModel):
+    role: Literal["customer", "organizer", "admin"]
+
+
 class SeatOut(BaseModel):
     id: int
     seat_code: str

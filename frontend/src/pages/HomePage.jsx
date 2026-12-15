@@ -224,48 +224,39 @@ export default function HomePage() {
             </div>
           ) : heroCards.length > 0 ? (
             <div className="flex md:grid md:grid-cols-4 gap-4 sm:gap-5 overflow-x-auto md:overflow-visible snap-x snap-mandatory no-scrollbar pb-4 md:pb-0 -mx-4 px-4 md:mx-0 md:px-0">
-              {heroCards.map((ev, index) => {
-                const isFirst = index === 0;
-                return (
-                  <Link
-                    key={ev.id}
-                    to={`/events/${ev.id}`}
-                    onClick={playClick}
-                    onMouseEnter={playHover}
-                    className="group relative w-[72vw] sm:w-[44vw] md:w-auto shrink-0 snap-start aspect-[3/4] rounded-2xl overflow-hidden border border-white/15 bg-surface-900 shadow-glass transition-all duration-300 hover:-translate-y-2 hover:border-brand-violet/50 hover:shadow-glow focus-visible:-translate-y-2"
-                  >
-                    <EventPoster
-                      event={ev}
-                      eager={index < 2}
-                      className="transition-transform duration-500 group-hover:scale-105"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/45 to-black/15" />
+              {heroCards.map((ev, index) => (
+                <Link
+                  key={ev.id}
+                  to={`/events/${ev.id}`}
+                  onClick={playClick}
+                  onMouseEnter={playHover}
+                  className="group relative w-[72vw] sm:w-[44vw] md:w-auto shrink-0 snap-start aspect-[3/4] rounded-2xl overflow-hidden border border-white/15 bg-surface-900 shadow-glass transition-all duration-300 hover:-translate-y-2 hover:border-brand-violet/50 hover:shadow-glow focus-visible:-translate-y-2"
+                >
+                  <EventPoster
+                    event={ev}
+                    eager={index < 2}
+                    className="transition-transform duration-500 group-hover:scale-105"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/45 to-black/15" />
 
-                    <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5 flex flex-col justify-end gap-2">
-                      <span className="text-[11px] uppercase tracking-wider font-semibold text-brand-fuchsia">
-                        {formatShortDate(ev.event_date)} · {ev.city}
+                  <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5 flex flex-col justify-end gap-2">
+                    <span className="text-[11px] uppercase tracking-wider font-semibold text-brand-fuchsia">
+                      {formatShortDate(ev.event_date)} · {ev.city}
+                    </span>
+                    <h2 className="font-display font-bold text-base sm:text-lg text-white leading-snug line-clamp-2">
+                      {ev.title}
+                    </h2>
+
+                    {/* Consistent "Book Ticket" button: hidden until hover/focus on desktop, always accessible on touch */}
+                    <div className="pt-1 card-book-reveal">
+                      <span className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-white text-surface-950 font-bold text-xs shadow-lg group-hover:bg-brand-magenta group-hover:text-white transition-colors">
+                        <Ticket className="w-3.5 h-3.5" />
+                        Book Ticket
                       </span>
-                      <h2 className="font-display font-bold text-base sm:text-lg text-white leading-snug line-clamp-2">
-                        {ev.title}
-                      </h2>
-
-                      {/* White "Book Ticket" button: always visible on card 1; revealed on hover/focus for cards 2-4 */}
-                      <div
-                        className={`pt-1 transition-all duration-200 ${
-                          isFirst
-                            ? 'opacity-100 translate-y-0'
-                            : 'opacity-100 md:opacity-0 md:translate-y-2 md:group-hover:opacity-100 md:group-hover:translate-y-0 md:group-focus-within:opacity-100 md:group-focus-within:translate-y-0'
-                        }`}
-                      >
-                        <span className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-white text-surface-950 font-bold text-xs shadow-lg group-hover:bg-brand-magenta group-hover:text-white transition-colors">
-                          <Ticket className="w-3.5 h-3.5" />
-                          Book Ticket
-                        </span>
-                      </div>
                     </div>
-                  </Link>
-                );
-              })}
+                  </div>
+                </Link>
+              ))}
             </div>
           ) : null}
 

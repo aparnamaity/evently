@@ -74,7 +74,7 @@ export default function EventCard({ event }) {
           <p className="text-xs text-slate-400 line-clamp-1 mt-1">{event.venue}</p>
         </div>
 
-        <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-2">
+        <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-2 min-h-[54px]">
           <div>
             <span className="block text-[11px] uppercase tracking-wider text-slate-400">
               Tickets from
@@ -82,14 +82,14 @@ export default function EventCard({ event }) {
             <span className="font-bold text-white text-sm sm:text-base">{priceRange}</span>
           </div>
           <span
-            className={`inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+            className={`card-book-reveal inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold shrink-0 ${
               availability.isSoldOut
-                ? 'bg-white/5 text-slate-400 border border-white/10'
-                : 'bg-white/10 text-white border border-white/15 group-hover:bg-brand-magenta group-hover:border-transparent'
+                ? 'bg-white/10 text-slate-300 border border-white/15'
+                : 'bg-brand-gradient text-white shadow-glow-magenta'
             }`}
           >
             <Ticket className="w-3.5 h-3.5" />
-            {availability.isSoldOut ? 'View details' : 'Book'}
+            {availability.isSoldOut ? 'View details' : 'Book Ticket'}
           </span>
         </div>
       </div>

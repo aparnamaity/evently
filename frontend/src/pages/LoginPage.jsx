@@ -5,21 +5,21 @@ import { useAuth } from '../context/AuthContext';
 import { useJourney } from '../context/JourneyContext';
 import { useSound } from '../hooks/useSound';
 
-const DEMO_ACCOUNTS = [
-  { role: 'customer', label: 'Customer', email: 'ananya@evently.in', pass: 'demo1234' },
-  { role: 'organizer', label: 'Organizer', email: 'org@demo.com', pass: 'organizer123' },
-  { role: 'admin', label: 'Admin', email: 'admin@demo.com', pass: 'admin1234' },
+const DEMO_ROLES = [
+  { role: 'customer', label: 'Customer' },
+  { role: 'organizer', label: 'Organizer' },
+  { role: 'admin', label: 'Admin' },
 ];
 
 export default function LoginPage() {
-  const { login, switchRole, isMockMode } = useAuth();
+  const { login, demoLogin, isMockMode } = useAuth();
   const { recordStep } = useJourney();
   const { playClick, playSuccess, playError } = useSound();
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [email, setEmail] = useState('ananya@evently.in');
-  const [password, setPassword] = useState('demo1234');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -29,22 +29,28 @@ export default function LoginPage() {
 
   const destination = location.state?.from || '/';
   const reason = location.state?.reason || '';
+  const showDemoButtons = import.meta.env.DEV || isMockMode;
 
-  const performLogin = async (targetEmail, targetPassword) => {
+  const redirectAfterAuth = (user) => {
+    if (location.state?.from) {
+      navigate(destination, { replace: true });
+    } else if (user?.role === 'organizer') {
+      navigate('/organizer', { replace: true });
+    } else if (user?.role === 'admin') {
+      navigate('/admin', { replace: true });
+    } else {
+      navigate(destination, { replace: true });
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
     setSubmitting(true);
     setError('');
     try {
-      const user = await login({ email: targetEmail, password: targetPassword });
+      const user = await login({ email, password });
       playSuccess();
-      if (location.state?.from) {
-        navigate(destination, { replace: true });
-      } else if (user?.role === 'organizer') {
-        navigate('/organizer', { replace: true });
-      } else if (user?.role === 'admin') {
-        navigate('/admin', { replace: true });
-      } else {
-        navigate(destination, { replace: true });
-      }
+      redirectAfterAuth(user);
     } catch (err) {
       playError();
       setError(err.message || 'Sign in failed.');
@@ -53,24 +59,24 @@ export default function LoginPage() {
     }
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    await performLogin(email, password);
+  const handleQuickDemo = async (role) => {
+    playClick();
+    setSubmitting(true);
+    setError('');
+    try {
+      const user = await demoLogin(role);
+      playSuccess();
+      redirectAfterAuth(user);
+    } catch (err) {
+      playError();
+      setError(err.message || `Demo ${role} login failed.`);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleQuickDemo = async (acc) => {
-    playClick();
-    setEmail(acc.email);
-    setPassword(acc.pass);
-    if (isMockMode) {
-      await switchRole(acc.role);
-      if (acc.role === 'organizer') navigate('/organizer');
-      else if (acc.role === 'admin') navigate('/admin');
-      else navigate(destination);
-      return;
-    }
-    await performLogin(acc.email, acc.pass);
-  };
+  const isMissingAccountError =
+    error.toLowerCase().includes('no account') || error.toLowerCase().includes('sign up');
 
   return (
     <div className="max-w-md mx-auto px-4 py-12 pb-20">
@@ -92,9 +98,18 @@ export default function LoginPage() {
         {error && (
           <div
             role="alert"
-            className="p-3 rounded-xl bg-rose-500/15 border border-rose-400/40 text-xs text-rose-200"
+            className="p-3.5 rounded-xl bg-rose-500/15 border border-rose-400/40 text-xs text-rose-200 space-y-1.5"
           >
-            {error}
+            <p>{error}</p>
+            {isMissingAccountError && (
+              <Link
+                to="/signup"
+                onClick={playClick}
+                className="inline-block text-brand-fuchsia font-semibold hover:underline"
+              >
+                Create a new account &rarr;
+              </Link>
+            )}
           </div>
         )}
 
@@ -105,8 +120,11 @@ export default function LoginPage() {
             </label>
             <input
               id="login-email"
+              name="email"
               type="email"
               required
+              autoComplete="email"
+              placeholder="you@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="input-field"
@@ -119,8 +137,11 @@ export default function LoginPage() {
             </label>
             <input
               id="login-password"
+              name="password"
               type="password"
               required
+              autoComplete="current-password"
+              placeholder="Enter your password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="input-field"
@@ -133,24 +154,26 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <div className="pt-4 border-t border-white/10 space-y-2.5">
-          <p className="text-xs text-center text-slate-400">
-            Demo Accounts — Instant sign-in as:
-          </p>
-          <div className="grid grid-cols-3 gap-2">
-            {DEMO_ACCOUNTS.map((acc) => (
-              <button
-                key={acc.role}
-                type="button"
-                disabled={submitting}
-                onClick={() => handleQuickDemo(acc)}
-                className="min-h-[40px] rounded-xl bg-white/5 hover:bg-brand-violet/25 border border-white/10 text-xs font-semibold text-white transition-colors"
-              >
-                {acc.label}
-              </button>
-            ))}
+        {showDemoButtons && (
+          <div className="pt-4 border-t border-white/10 space-y-2.5">
+            <p className="text-xs text-center text-slate-400">
+              Development Demo Access — Instant sign-in as:
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              {DEMO_ROLES.map((item) => (
+                <button
+                  key={item.role}
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => handleQuickDemo(item.role)}
+                  className="min-h-[40px] rounded-xl bg-white/5 hover:bg-brand-violet/25 border border-white/10 text-xs font-semibold text-white transition-colors"
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
         <p className="text-center text-xs text-slate-400">
           New to Evently?{' '}

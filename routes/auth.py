@@ -1,3 +1,4 @@
+import os
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
@@ -8,6 +9,12 @@ from security import create_access_token, hash_password, verify_password
 import schemas
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
+
+DEMO_ROLE_EMAILS = {
+    "customer": "ananya@evently.in",
+    "organizer": "org@demo.com",
+    "admin": "admin@demo.com",
+}
 
 
 @router.post("/signup", response_model=schemas.TokenOut, status_code=201)
@@ -39,12 +46,35 @@ def login(
     email = form.username.strip().lower()
     user = db.query(User).filter(User.email == email).first()
 
-    if not user or not verify_password(form.password, user.password_hash):
+    if not user:
         raise HTTPException(
             status_code=401,
-            detail="Invalid email or password",
+            detail="No account found for this email. Please create an account first.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    if not verify_password(form.password, user.password_hash):
+        raise HTTPException(
+            status_code=401,
+            detail="Incorrect password. Please try again.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    token = create_access_token(user.id, user.role)
+    return schemas.TokenOut(access_token=token, user=schemas.UserOut.model_validate(user))
+
+
+@router.post("/demo-login", response_model=schemas.TokenOut)
+def demo_login(data: schemas.DemoLoginIn, db: Session = Depends(get_db)):
+    is_prod = os.getenv("ENV", "development").lower() == "production"
+    demo_enabled = os.getenv("ENABLE_DEMO_AUTH", "true").lower() == "true"
+    if is_prod or not demo_enabled:
+        raise HTTPException(status_code=403, detail="Demo login is disabled in this environment")
+
+    target_email = DEMO_ROLE_EMAILS.get(data.role)
+    user = db.query(User).filter(User.email == target_email).first()
+    if not user:
+        raise HTTPException(status_code=404, detail=f"Demo {data.role} account is not seeded")
 
     token = create_access_token(user.id, user.role)
     return schemas.TokenOut(access_token=token, user=schemas.UserOut.model_validate(user))
