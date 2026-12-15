@@ -13,8 +13,11 @@
 ![PWA](https://img.shields.io/badge/PWA-Installable-7C3AED?style=for-the-badge&logo=pwa&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-EC4899?style=for-the-badge)
 
-> 🌐 **Live App:** Pending initial cloud deployment on Vercel & Render *(link will be added immediately once live URLs are configured)*  
-> 📚 **API Docs (FastAPI Swagger):** `<YOUR_RENDER_URL>/docs`
+## 🌐 Live Demo
+
+Explore curated live events, book tickets with interactive seat selection, and try out the digital QR passes directly in your browser.
+
+👉 **[Visit Evently](https://evently-frontend-vert.vercel.app)**
 
 **Evently** is a full-stack event discovery, interactive venue seat selection, and digital ticket-booking web application built with **React**, **Vite**, **Tailwind CSS**, **Python**, **FastAPI**, and **SQLAlchemy**. Designed around a deep navy, violet, and magenta dark-mode aesthetic, Evently supports three role-isolated experiences—**Customer**, **Organizer**, and **Administrator**—with real-time seat locking, dynamic ticket tiers, digital event passes with scannable QR verification codes, and mobile PWA installability.
 
