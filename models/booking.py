@@ -13,6 +13,7 @@ class Booking(Base):
     subtotal_amount = Column(Integer, default=0)
     convenience_fee = Column(Integer, default=0)
     total_amount = Column(Integer)
+    quantity = Column(Integer, default=1)
     status = Column(String, default="pending")
     booking_mode = Column(String, default="quick")  # quick | seats
     attendee_name = Column(String, nullable=True)

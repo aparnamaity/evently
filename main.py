@@ -1,3 +1,4 @@
+import logging
 import os
 from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI
@@ -43,6 +44,11 @@ def _seed_if_empty() -> None:
     db_admin = Sessionlocal()
     try:
         ensure_env_admin(db_admin)
+    except ValueError as exc:
+        logging.getLogger("evently.startup").error(
+            "Skipping ADMIN_EMAIL/ADMIN_PASSWORD provisioning due to validation error: %s",
+            exc,
+        )
     finally:
         db_admin.close()
 
@@ -50,12 +56,13 @@ def _seed_if_empty() -> None:
         return
     db = Sessionlocal()
     try:
-        has_users = db.query(User.id).first() is not None
         has_events = db.query(Event.id).first() is not None
     finally:
         db.close()
 
-    if not has_users and not has_events:
+    # Seed sample events and demo accounts whenever events table is empty
+    # (even if an env-configured admin user was provisioned first).
+    if not has_events:
         from seed import seed_database
 
         seed_database(reset=False)

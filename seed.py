@@ -603,9 +603,16 @@ def seed_database(reset: bool = False):
         other_customer = ensure_user("Siddharth Rao", "siddharth@evently.in", os.getenv("DEMO_CUSTOMER_PASSWORD", "demo1234"), "customer")
 
         # Provision administrator securely via env vars (ADMIN_EMAIL + ADMIN_PASSWORD);
-        # in local non-production dev only, generate a non-hardcoded secret if no admin exists.
-        ensure_env_admin(db)
-        if os.getenv("ENV", "development").strip().lower() != "production":
+        # when demo auth is enabled or running locally in development, ensure a demo admin record exists.
+        try:
+            ensure_env_admin(db)
+        except ValueError:
+            pass
+        allow_demo_admin = (
+            os.getenv("ENV", "development").strip().lower() != "production"
+            or os.getenv("ENABLE_DEMO_AUTH", "false").strip().lower() == "true"
+        )
+        if allow_demo_admin:
             existing_admin = db.query(User).filter(User.role == "admin").first()
             if not existing_admin:
                 dev_admin_pw = os.getenv("DEMO_ADMIN_PASSWORD") or secrets.token_urlsafe(16)
@@ -715,6 +722,7 @@ def seed_database(reset: bool = False):
                     b1 = Booking(
                         user_id=customer.id,
                         event_id=sufi_ev.id,
+                        quantity=len(prem_seats),
                         subtotal_amount=subtotal,
                         convenience_fee=fee,
                         total_amount=subtotal + fee,
@@ -778,6 +786,7 @@ def seed_database(reset: bool = False):
                     b2 = Booking(
                         user_id=other_customer.id,
                         event_id=sufi_ev.id,
+                        quantity=len(b2_seats),
                         subtotal_amount=sub2,
                         convenience_fee=fee2,
                         total_amount=sub2 + fee2,

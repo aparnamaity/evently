@@ -606,6 +606,30 @@ export default function OrganizerDashboardPage() {
                         </div>
                       )}
 
+                      {(ev.bookings_count > 0 || ev.tickets_sold > 0) && (
+                        <div className="p-2 rounded-xl bg-white/[0.04] border border-white/10 text-xs text-slate-200 space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span>
+                              <strong className="text-white">{ev.bookings_count}</strong>{' '}
+                              {ev.bookings_count === 1 ? 'booking' : 'bookings'} ·{' '}
+                              <strong className="text-white">{ev.tickets_sold}</strong>{' '}
+                              {ev.tickets_sold === 1 ? 'ticket' : 'tickets'} sold
+                            </span>
+                            <span className="font-semibold text-emerald-300">
+                              {formatINR(ev.revenue || 0)}
+                            </span>
+                          </div>
+                          {ev.recent_bookings && ev.recent_bookings.length > 0 && (
+                            <p className="text-[11px] text-slate-400 truncate">
+                              Recent:{' '}
+                              {ev.recent_bookings
+                                .map((rb) => `${rb.attendee_name} (${rb.quantity})`)
+                                .join(', ')}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
                       {ev.status === 'pending' && (
                         <p className="text-[11px] text-amber-300/90">
                           Awaiting Administrator approval before appearing in Explore.

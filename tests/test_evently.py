@@ -287,22 +287,65 @@ class EventlyBackendIntegrationTests(unittest.TestCase):
         _, pub_after = self._req("GET", "/events")
         self.assertTrue(any(e["id"] == ev_id for e in pub_after))
 
-        # Customer books a ticket for the newly approved event
+        # Customer books 2 tickets for the newly approved event & tests idempotency
         tt_id = app_ev["ticket_types"][0]["id"]
+        idemp = "E2E-TEST-BOOKING-2-TICKETS"
         st_bk, bk = self._req(
             "POST",
             "/bookings",
             token=guest_token,
             body={
                 "event_id": ev_id,
-                "items": [{"ticket_type_id": tt_id, "quantity": 1}],
+                "items": [{"ticket_type_id": tt_id, "quantity": 2}],
                 "attendee_name": "Guest One",
                 "attendee_email": "guest@evently.test",
+                "idempotency_key": idemp,
             },
         )
         self.assertEqual(st_bk, 201)
         self.assertEqual(bk["status"], "confirmed")
-        self.assertEqual(len(bk["tickets"]), 1)
+        self.assertEqual(bk["quantity"], 2)
+        self.assertEqual(len(bk["tickets"]), 2)
+
+        # Duplicate submit with same idempotency_key does not double book
+        st_dup, bk_dup = self._req(
+            "POST",
+            "/bookings",
+            token=guest_token,
+            body={
+                "event_id": ev_id,
+                "items": [{"ticket_type_id": tt_id, "quantity": 2}],
+                "attendee_name": "Guest One",
+                "attendee_email": "guest@evently.test",
+                "idempotency_key": idemp,
+            },
+        )
+        self.assertEqual(st_dup, 201)
+        self.assertEqual(bk_dup["id"], bk["id"])
+
+        # Customer My Tickets shows the booking
+        st_my, my_list = self._req("GET", "/bookings/my", token=guest_token)
+        self.assertEqual(st_my, 200)
+        self.assertTrue(any(b["id"] == bk["id"] and b["quantity"] == 2 for b in my_list))
+
+        # Organizer Dashboard synchronizes exact booking metrics, attendees & per-event summary
+        st_dash2, dash2 = self._req("GET", "/organizer/dashboard", token=org_token)
+        self.assertEqual(st_dash2, 200)
+        self.assertEqual(dash2["stats"]["tickets_sold"], 2)
+        self.assertEqual(dash2["stats"]["total_revenue"], bk["total_amount"])
+        self.assertEqual(len(dash2["attendees"]), 2)
+        self.assertTrue(all(a["attendee_name"] == "Guest One" for a in dash2["attendees"]))
+        ev_card = next(e for e in dash2["events"] if e["id"] == ev_id)
+        self.assertEqual(ev_card["bookings_count"], 1)
+        self.assertEqual(ev_card["tickets_sold"], 2)
+        self.assertEqual(ev_card["revenue"], bk["total_amount"])
+        self.assertEqual(len(ev_card["recent_bookings"]), 1)
+
+        # Organizer per-event sales endpoint matches
+        st_sales, sales_res = self._req("GET", f"/organizer/events/{ev_id}/sales", token=org_token)
+        self.assertEqual(st_sales, 200)
+        self.assertEqual(sales_res["total_sold"], 2)
+        self.assertEqual(sales_res["revenue"], bk["total_amount"])
 
     def test_04_ai_writing_suggestions_and_rate_limit(self):
         _, res_o = self._req(
@@ -363,6 +406,155 @@ class EventlyBackendIntegrationTests(unittest.TestCase):
                 hit_429 = True
                 break
         self.assertTrue(hit_429, "Expected HTTP 429 when exceeding AI suggestion rate limit")
+
+
+class EventlyAutoSeedAndPersistenceTests(unittest.TestCase):
+    def test_05_sample_events_auto_seed_with_admin_env_and_restart_persistence(self):
+        persist_db = os.path.abspath("test_persist_evently.db").replace("\\", "/")
+        for p in glob.glob("test_persist_evently.db*"):
+            os.remove(p)
+
+        def _boot_server():
+            port = _free_port()
+            env = os.environ.copy()
+            env["DATABASE_URL"] = f"sqlite:///{persist_db}"
+            env["ENV"] = "production"
+            env["ENABLE_DEMO_AUTH"] = "true"
+            env["AUTO_SEED_IF_EMPTY"] = "true"
+            env["SECRET_KEY"] = "persist-test-secret-key-2026"
+            env["ADMIN_NAME"] = "Persist Admin"
+            env["ADMIN_EMAIL"] = "persist-admin@evently.test"
+            env["ADMIN_PASSWORD"] = "PersistAdmin#2026"
+
+            proc = subprocess.Popen(
+                [sys.executable, "-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", str(port)],
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+            )
+            base = f"http://127.0.0.1:{port}"
+            for _ in range(40):
+                try:
+                    with urllib.request.urlopen(f"{base}/health", timeout=2) as r:
+                        if r.status == 200:
+                            return proc, base
+                except Exception:
+                    time.sleep(0.25)
+            proc.terminate()
+            out, _ = proc.communicate(timeout=5)
+            raise RuntimeError(f"Persistence server failed to start:\n{out}")
+
+        def _http(base, method, path, body=None, token=None, form=None):
+            headers = {}
+            data = None
+            if form is not None:
+                data = urllib.parse.urlencode(form).encode("utf-8")
+                headers["Content-Type"] = "application/x-www-form-urlencoded"
+            elif body is not None:
+                data = json.dumps(body).encode("utf-8")
+                headers["Content-Type"] = "application/json"
+            if token:
+                headers["Authorization"] = f"Bearer {token}"
+            req = urllib.request.Request(f"{base}{path}", data=data, headers=headers, method=method)
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return r.status, json.loads(r.read().decode("utf-8"))
+
+        proc1 = None
+        proc2 = None
+        try:
+            proc1, base1 = _boot_server()
+
+            # Even though ADMIN_EMAIL provisioned a user first, sample events MUST still seed
+            _, evs1 = _http(base1, "GET", "/events")
+            self.assertGreaterEqual(len(evs1), 15)
+            initial_event_count = len(evs1)
+
+            # Demo Admin Sign-In works via /auth/demo-login AND /auth/admin/login works with env admin
+            _, demo_adm = _http(base1, "POST", "/auth/demo-login", body={"role": "admin"})
+            self.assertEqual(demo_adm["user"]["role"], "admin")
+            _, env_adm = _http(
+                base1,
+                "POST",
+                "/auth/admin/login",
+                form={"username": "persist-admin@evently.test", "password": "PersistAdmin#2026"},
+            )
+            self.assertEqual(env_adm["user"]["role"], "admin")
+
+            # Pending event in seeded DB appears on admin dashboard and can be approved
+            _, adm_dash = _http(base1, "GET", "/admin/dashboard", token=env_adm["access_token"])
+            pending_cnt = len(adm_dash["pending_events"])
+            self.assertGreaterEqual(pending_cnt, 1)
+            target_pending_id = adm_dash["pending_events"][0]["id"]
+            _http(
+                base1,
+                "PATCH",
+                f"/admin/events/{target_pending_id}",
+                token=env_adm["access_token"],
+                body={"status": "approved"},
+            )
+
+            # Customer books 2 tickets on a sample event owned by Demo Organizer
+            _, demo_cust = _http(base1, "POST", "/auth/demo-login", body={"role": "customer"})
+            _, demo_org = _http(base1, "POST", "/auth/demo-login", body={"role": "organizer"})
+            _, dash_before = _http(base1, "GET", "/organizer/dashboard", token=demo_org["access_token"])
+
+            sample_ev = evs1[0]
+            tt_id = sample_ev["ticket_types"][0]["id"]
+            _, bk = _http(
+                base1,
+                "POST",
+                "/bookings",
+                token=demo_cust["access_token"],
+                body={
+                    "event_id": sample_ev["id"],
+                    "items": [{"ticket_type_id": tt_id, "quantity": 2}],
+                    "attendee_name": "Persist Customer",
+                    "attendee_email": "ananya@evently.in",
+                },
+            )
+            self.assertEqual(bk["quantity"], 2)
+
+            _, dash_after = _http(base1, "GET", "/organizer/dashboard", token=demo_org["access_token"])
+            self.assertEqual(dash_after["stats"]["tickets_sold"], dash_before["stats"]["tickets_sold"] + 2)
+            self.assertEqual(
+                dash_after["stats"]["total_revenue"],
+                dash_before["stats"]["total_revenue"] + bk["total_amount"],
+            )
+
+            # Restart backend cleanly against same DB file
+            proc1.terminate()
+            proc1.wait(timeout=5)
+            if proc1.stdout:
+                proc1.stdout.close()
+            proc1 = None
+
+            proc2, base2 = _boot_server()
+
+            # Sample events were NOT duplicated; previously approved event stays approved; booking & metrics persist
+            _, evs2 = _http(base2, "GET", "/events")
+            self.assertEqual(len(evs2), initial_event_count + 1)
+
+            _, demo_org2 = _http(base2, "POST", "/auth/demo-login", body={"role": "organizer"})
+            _, dash_restarted = _http(base2, "GET", "/organizer/dashboard", token=demo_org2["access_token"])
+            self.assertEqual(dash_restarted["stats"]["tickets_sold"], dash_after["stats"]["tickets_sold"])
+            self.assertEqual(dash_restarted["stats"]["total_revenue"], dash_after["stats"]["total_revenue"])
+            self.assertEqual(len(dash_restarted["attendees"]), len(dash_after["attendees"]))
+        finally:
+            for p in (proc1, proc2):
+                if p:
+                    p.terminate()
+                    try:
+                        p.wait(timeout=5)
+                    except Exception:
+                        p.kill()
+                    if p.stdout:
+                        p.stdout.close()
+            for f in glob.glob("test_persist_evently.db*"):
+                try:
+                    os.remove(f)
+                except Exception:
+                    pass
 
 
 if __name__ == "__main__":

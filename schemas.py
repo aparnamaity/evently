@@ -214,6 +214,7 @@ class BookingOut(BaseModel):
     event_id: int
     status: str
     booking_mode: str = "quick"
+    quantity: int = 1
     subtotal_amount: int = 0
     convenience_fee: int = 0
     total_amount: int

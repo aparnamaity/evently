@@ -46,6 +46,7 @@ def serialize_booking(booking: Booking) -> schemas.BookingOut:
         event_id=booking.event_id,
         status=booking.status,
         booking_mode=booking.booking_mode or "quick",
+        quantity=booking.quantity or len(tickets_out),
         subtotal_amount=booking.subtotal_amount or booking.total_amount,
         convenience_fee=booking.convenience_fee or 0,
         total_amount=booking.total_amount,
@@ -164,6 +165,7 @@ def _create_seat_booking(db: Session, user, event: Event, data: schemas.BookingC
         booking = Booking(
             user_id=user.id,
             event_id=event.id,
+            quantity=len(seat_ids),
             subtotal_amount=subtotal,
             convenience_fee=convenience_fee,
             total_amount=total_amount,
@@ -304,6 +306,7 @@ def _create_quick_booking(db: Session, user, event: Event, data: schemas.Booking
         booking = Booking(
             user_id=user.id,
             event_id=event.id,
+            quantity=sum(wanted.values()),
             subtotal_amount=subtotal,
             convenience_fee=convenience_fee,
             total_amount=total_amount,

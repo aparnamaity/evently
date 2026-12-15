@@ -8,7 +8,7 @@ import { EventlyMark } from '../components/EventlyLogo';
 import PasswordInput from '../components/PasswordInput';
 
 export default function AdminLoginPage() {
-  const { adminLogin, user } = useAuth();
+  const { adminLogin, demoLogin, isMockMode, user } = useAuth();
   const { recordStep } = useJourney();
   const { playClick, playSuccess, playError } = useSound();
   const navigate = useNavigate();
@@ -17,6 +17,11 @@ export default function AdminLoginPage() {
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  const showDemoAdminButton =
+    import.meta.env.DEV ||
+    isMockMode ||
+    import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true';
 
   useEffect(() => {
     recordStep('/admin/login', 'Admin Portal');
@@ -39,6 +44,22 @@ export default function AdminLoginPage() {
     } catch (err) {
       playError();
       setError(err.message || 'Administrator sign in failed.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDemoAdminLogin = async () => {
+    playClick();
+    setSubmitting(true);
+    setError('');
+    try {
+      await demoLogin('admin');
+      playSuccess();
+      navigate('/admin', { replace: true });
+    } catch (err) {
+      playError();
+      setError(err.message || 'Demo administrator sign in failed.');
     } finally {
       setSubmitting(false);
     }
@@ -109,6 +130,23 @@ export default function AdminLoginPage() {
             {submitting ? 'Verifying credentials...' : 'Sign in to Admin Dashboard'}
           </button>
         </form>
+
+        {showDemoAdminButton && (
+          <div className="pt-3 border-t border-white/10 space-y-2">
+            <p className="text-[11px] text-center text-slate-400">
+              Demonstration Access — instant sign-in with seeded Admin role:
+            </p>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={handleDemoAdminLogin}
+              className="btn-secondary w-full !min-h-[42px] text-xs font-semibold border-emerald-400/35 text-emerald-200 hover:bg-emerald-500/15"
+            >
+              <ShieldCheck className="w-4 h-4 text-emerald-300" />
+              Demo Admin Sign-In
+            </button>
+          </div>
+        )}
 
         <div className="pt-2 border-t border-white/10 text-center space-y-1.5 text-xs text-slate-400">
           <p>Admin accounts are provisioned securely by platform operators and cannot be self-registered.</p>

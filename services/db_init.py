@@ -44,11 +44,8 @@ def default_gallery_for_event(poster_url: str, category: str | None) -> list[str
     return out
 
 
-def ensure_sqlite_columns():
-    """Safely add newly introduced columns to an existing SQLite evently.db without data loss."""
-    if engine.dialect.name != "sqlite":
-        return
-
+def ensure_database_schema():
+    """Safely add newly introduced columns on both SQLite and PostgreSQL without data loss."""
     migrations = {
         "events": [
             ("gallery_urls", "TEXT DEFAULT '[]'"),
@@ -59,6 +56,7 @@ def ensure_sqlite_columns():
         "bookings": [
             ("subtotal_amount", "INTEGER DEFAULT 0"),
             ("convenience_fee", "INTEGER DEFAULT 0"),
+            ("quantity", "INTEGER DEFAULT 1"),
             ("booking_mode", "VARCHAR DEFAULT 'quick'"),
             ("attendee_name", "VARCHAR"),
             ("attendee_email", "VARCHAR"),
@@ -81,12 +79,58 @@ def ensure_sqlite_columns():
         ],
     }
 
-    with engine.begin() as conn:
-        for table, cols in migrations.items():
-            existing = {
-                row[1]
-                for row in conn.execute(text(f"PRAGMA table_info({table})")).fetchall()
-            }
-            for col_name, col_def in cols:
-                if col_name not in existing:
-                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_def}"))
+    dialect = engine.dialect.name
+    if dialect == "sqlite":
+        with engine.begin() as conn:
+            for table, cols in migrations.items():
+                existing = {
+                    row[1]
+                    for row in conn.execute(text(f"PRAGMA table_info({table})")).fetchall()
+                }
+                for col_name, col_def in cols:
+                    if col_name not in existing:
+                        conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_def}"))
+    elif dialect == "postgresql":
+        pg_migrations = {
+            "events": [
+                ("gallery_urls", "TEXT DEFAULT '[]'"),
+                ("featured", "BOOLEAN DEFAULT FALSE"),
+                ("trending", "BOOLEAN DEFAULT FALSE"),
+                ("rejection_reason", "TEXT"),
+            ],
+            "bookings": [
+                ("subtotal_amount", "INTEGER DEFAULT 0"),
+                ("convenience_fee", "INTEGER DEFAULT 0"),
+                ("quantity", "INTEGER DEFAULT 1"),
+                ("booking_mode", "VARCHAR DEFAULT 'quick'"),
+                ("attendee_name", "VARCHAR"),
+                ("attendee_email", "VARCHAR"),
+                ("attendee_phone", "VARCHAR"),
+                ("payment_method", "VARCHAR DEFAULT 'UPI'"),
+                ("idempotency_key", "VARCHAR"),
+            ],
+            "payments": [
+                ("payment_method", "VARCHAR DEFAULT 'UPI'"),
+                ("payment_mode", "VARCHAR DEFAULT 'demo'"),
+                ("is_demo", "BOOLEAN DEFAULT TRUE"),
+            ],
+            "booking_tickets": [
+                ("venue_seat_id", "INTEGER"),
+                ("seat_label", "VARCHAR"),
+                ("section_name", "VARCHAR"),
+                ("row_label", "VARCHAR"),
+                ("seat_number", "INTEGER"),
+                ("price", "INTEGER DEFAULT 0"),
+            ],
+        }
+        with engine.begin() as conn:
+            for table, cols in pg_migrations.items():
+                for col_name, col_def in cols:
+                    conn.execute(
+                        text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col_name} {col_def}")
+                    )
+
+
+def ensure_sqlite_columns():
+    """Backwards-compatible alias that safely migrates both SQLite and PostgreSQL columns."""
+    ensure_database_schema()
