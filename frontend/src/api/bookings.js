@@ -1,17 +1,11 @@
 /**
  * api/bookings.js
  * ---------------
- * Ticket booking, My Tickets retrieval, and booking cancellation.
- * Planned backend endpoints are marked with TODO(CONNECT).
+ * Ticket booking (Quick Book & Venue Seat Selection), My Tickets retrieval, and cancellation.
  */
 import { request, USE_MOCK } from './client';
 import { mockDelay, mockStore } from '../mock/store';
 
-/**
- * Create a booking from either:
- * - Quick Book (ticket_items: [{ ticket_type_id, name, price, quantity }])
- * - Seat Selection (seats: [{ id, ticketTypeId, tierName, price }])
- */
 export async function createBooking(payload) {
   if (USE_MOCK) {
     await mockDelay(420, 600);
@@ -24,21 +18,22 @@ export async function createBooking(payload) {
     if (payload.seats && payload.seats.length > 0) {
       payload.seats.forEach((seat) => {
         const ticketType = event.ticket_types.find(
-          (t) => String(t.id) === String(seat.ticketTypeId) || t.name === seat.tierName
+          (t) => String(t.id) === String(seat.ticket_type_id || seat.ticketTypeId) || t.name === (seat.tier_name || seat.tierName)
         );
         if (ticketType && ticketType.available_quantity > 0) {
           ticketType.available_quantity -= 1;
         }
-        const code = `EVT-${bookingId}-${seat.id}${Math.random()
+        const label = seat.seat_code || seat.id;
+        const code = `EVT-${bookingId}-${label}${Math.random()
           .toString(36)
           .slice(2, 4)
           .toUpperCase()}`;
         generatedTickets.push({
           id: ++mockStore.nextTicketId,
           booking_id: bookingId,
-          ticket_type_id: ticketType?.id || seat.ticketTypeId,
-          ticket_type_name: seat.tierName,
-          seat_label: seat.id,
+          ticket_type_id: ticketType?.id || seat.ticket_type_id || seat.ticketTypeId,
+          ticket_type_name: seat.tier_name || seat.tierName,
+          seat_label: label,
           price: seat.price,
           ticket_code: code,
           is_used: false,
@@ -73,7 +68,8 @@ export async function createBooking(payload) {
       throw new Error('Select at least one ticket or seat before checking out.');
     }
 
-    const totalAmount = generatedTickets.reduce((sum, t) => sum + t.price, 0);
+    const subtotal = generatedTickets.reduce((sum, t) => sum + t.price, 0);
+    const fee = Math.round(subtotal * 0.04);
 
     const newBooking = {
       id: bookingId,
@@ -88,55 +84,57 @@ export async function createBooking(payload) {
       attendee_name: payload.attendee_name || 'Guest',
       attendee_email: payload.attendee_email || '',
       payment_method: payload.payment_method || 'UPI',
-      total_amount: totalAmount,
+      payment_mode: 'demo',
+      is_demo_payment: true,
+      subtotal_amount: subtotal,
+      convenience_fee: fee,
+      total_amount: subtotal + fee,
       status: 'confirmed',
       created_at: new Date().toISOString(),
       tickets: generatedTickets,
     };
 
     mockStore.bookings.unshift(newBooking);
-
-    // Also add tickets to organizer's attendee check-in list
-    generatedTickets.forEach((t) => {
-      mockStore.attendees.unshift({
-        id: mockStore.attendees.length + 100,
-        booking_id: bookingId,
-        attendee_name: payload.attendee_name || 'Ananya Verma',
-        attendee_email: payload.attendee_email || 'ananya@evently.in',
-        event_title: event.title,
-        ticket_type: t.ticket_type_name,
-        seat_label: t.seat_label,
-        ticket_code: t.ticket_code,
-        is_used: false,
-      });
-    });
-
     return structuredClone(newBooking);
   }
 
-  // TODO(CONNECT): POST /bookings
+  const body = {
+    event_id: Number(payload.event_id),
+    attendee_name: payload.attendee_name,
+    attendee_email: payload.attendee_email,
+    attendee_phone: payload.attendee_phone,
+    payment_method: payload.payment_method || 'UPI',
+    idempotency_key: payload.idempotency_key,
+  };
+
+  if (payload.seat_ids && payload.seat_ids.length > 0) {
+    body.seat_ids = payload.seat_ids;
+    if (payload.hold_token) body.hold_token = payload.hold_token;
+  } else if (payload.seats && payload.seats.length > 0) {
+    body.seat_ids = payload.seats.map((s) => s.id);
+    if (payload.hold_token) body.hold_token = payload.hold_token;
+  } else if (payload.items && payload.items.length > 0) {
+    body.items = payload.items.map((item) => ({
+      ticket_type_id: Number(item.ticket_type_id),
+      quantity: Number(item.quantity),
+    }));
+  }
+
   return request('/bookings', {
     method: 'POST',
-    body: payload,
+    body,
   });
 }
 
-/**
- * Fetch current user's bookings and generated tickets.
- */
 export async function getMyBookings() {
   if (USE_MOCK) {
     await mockDelay();
     return structuredClone(mockStore.bookings);
   }
 
-  // TODO(CONNECT): GET /bookings/my
   return request('/bookings/my');
 }
 
-/**
- * Fetch a single booking (e.g., on the Booking Confirmation page).
- */
 export async function getBookingById(bookingId) {
   if (USE_MOCK) {
     await mockDelay(250, 400);
@@ -145,13 +143,9 @@ export async function getBookingById(bookingId) {
     return structuredClone(found);
   }
 
-  // TODO(CONNECT): GET /bookings/{id}
   return request(`/bookings/${bookingId}`);
 }
 
-/**
- * Cancel an existing booking.
- */
 export async function cancelBooking(bookingId) {
   if (USE_MOCK) {
     await mockDelay();
@@ -161,7 +155,6 @@ export async function cancelBooking(bookingId) {
     return structuredClone(booking);
   }
 
-  // TODO(CONNECT): DELETE /bookings/{id}
   return request(`/bookings/${bookingId}`, {
     method: 'DELETE',
   });

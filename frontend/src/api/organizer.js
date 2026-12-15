@@ -2,7 +2,7 @@
  * api/organizer.js
  * ----------------
  * Organizer dashboard analytics, attendee check-in, ticket code verification,
- * and Admin event moderation endpoints.
+ * and Admin event/user moderation endpoints.
  */
 import { request, USE_MOCK } from './client';
 import { mockDelay, mockStore } from '../mock/store';
@@ -18,7 +18,6 @@ export async function getOrganizerDashboard() {
       confirmedBookings.reduce((sum, b) => sum + (b.tickets?.length || 0), 0) + 92;
     const checkedInCount = mockStore.attendees.filter((a) => a.is_used).length;
 
-    // Build sales per ticket category for lightweight CSS/SVG bar chart
     const categoryTotals = {
       VIP: { sold: 26, revenue: 103974 },
       Premium: { sold: 44, revenue: 96756 },
@@ -41,15 +40,10 @@ export async function getOrganizerDashboard() {
     };
   }
 
-  // TODO(CONNECT): GET /organizer/dashboard
   return request('/organizer/dashboard');
 }
 
-/**
- * Verify a ticket code at the venue gate.
- * Returns { status: 'valid' | 'already_used' | 'invalid', ticket?: object, message: string }
- */
-export async function verifyTicketCode(code, markUsed = false) {
+export async function verifyTicketCode(code, markUsed = false, eventId = null) {
   const cleanCode = (code || '').trim().toUpperCase();
 
   if (USE_MOCK) {
@@ -79,7 +73,6 @@ export async function verifyTicketCode(code, markUsed = false) {
 
     if (markUsed) {
       attendee.is_used = true;
-      // Sync with user's booking ticket if present
       mockStore.bookings.forEach((b) => {
         b.tickets?.forEach((t) => {
           if (t.ticket_code.toUpperCase() === cleanCode) {
@@ -98,10 +91,13 @@ export async function verifyTicketCode(code, markUsed = false) {
     };
   }
 
-  // TODO(CONNECT): POST /organizer/verify-ticket
-  return request('/organizer/verify-ticket', {
+  return request('/organizer/verify', {
     method: 'POST',
-    body: { ticket_code: cleanCode, mark_used: markUsed },
+    body: {
+      ticket_code: cleanCode,
+      mark_used: markUsed,
+      ...(eventId ? { event_id: Number(eventId) } : {}),
+    },
   });
 }
 
@@ -130,10 +126,12 @@ export async function getAdminOverview() {
       pending_events: pendingEvents,
       all_events: events,
       rejected_count: rejectedEvents.length,
+      users: Object.values(mockStore.usersByRole),
+      recent_bookings: [],
+      seat_stats: { total: 0, available: 0, held: 0, booked: 0, blocked: 0 },
     };
   }
 
-  // TODO(CONNECT): GET /admin/dashboard
   return request('/admin/dashboard');
 }
 
@@ -142,13 +140,24 @@ export async function moderateEvent(eventId, status) {
     await mockDelay(280, 420);
     const ev = mockStore.events.find((e) => String(e.id) === String(eventId));
     if (!ev) throw new Error('Event not found');
-    ev.status = status; // 'approved' | 'rejected'
+    ev.status = status;
     return structuredClone(ev);
   }
 
-  // TODO(CONNECT): PATCH /admin/events/{id}
   return request(`/admin/events/${eventId}`, {
     method: 'PATCH',
     body: { status },
+  });
+}
+
+export async function updateUserRole(userId, role) {
+  if (USE_MOCK) {
+    await mockDelay(200, 300);
+    return { id: userId, role };
+  }
+
+  return request(`/admin/users/${userId}/role`, {
+    method: 'PATCH',
+    body: { role },
   });
 }

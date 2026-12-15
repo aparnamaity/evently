@@ -1,11 +1,16 @@
 import { useEffect, useState } from 'react';
-import { getEventInitials, getPosterGradient } from '../utils/formatters';
+import {
+  getCategoryFallbackPoster,
+  getEventInitials,
+  getPosterGradient,
+} from '../utils/formatters';
 
 /**
  * EventPoster
  * -----------
- * Renders the event's `poster_url` (or an optional `srcOverride` for gallery views).
- * If `poster_url` is empty OR the local image fails to load, it gracefully falls back
+ * Renders the event's `poster_url` (or an optional `srcOverride` for gallery views)
+ * with a smooth loading shimmer state and category-aware local fallback image.
+ * If both the primary and category fallback images fail, falls back gracefully
  * to a dark-purple/magenta gradient placeholder featuring the event initials.
  */
 export default function EventPoster({
@@ -17,27 +22,53 @@ export default function EventPoster({
   eager = false,
 }) {
   const title = event?.title || 'Evently';
-  const imageSrc = srcOverride || event?.poster_url || '';
-  const [imgError, setImgError] = useState(false);
+  const primarySrc = (srcOverride || event?.poster_url || '').trim();
+  const categoryFallback = getCategoryFallbackPoster(event?.category);
+  const initialSrc = primarySrc || categoryFallback;
 
-  // Reset error flag whenever the image URL changes
+  const [currentSrc, setCurrentSrc] = useState(initialSrc);
+  const [loaded, setLoaded] = useState(false);
+  const [failedAll, setFailedAll] = useState(false);
+
   useEffect(() => {
-    setImgError(false);
-  }, [imageSrc]);
+    setCurrentSrc(initialSrc);
+    setLoaded(false);
+    setFailedAll(!initialSrc);
+  }, [initialSrc]);
+
+  const handleImgError = () => {
+    if (currentSrc !== categoryFallback && categoryFallback) {
+      setCurrentSrc(categoryFallback);
+      setLoaded(false);
+      return;
+    }
+    setFailedAll(true);
+  };
 
   const initials = getEventInitials(title);
   const gradient = getPosterGradient(event?.id);
 
-  if (imageSrc && !imgError) {
+  if (currentSrc && !failedAll) {
     return (
-      <img
-        src={imageSrc}
-        alt={alt || `${title} — ${event?.artist || 'Evently'} event poster`}
-        onError={() => setImgError(true)}
-        loading={eager ? 'eager' : 'lazy'}
-        decoding="async"
-        className={`object-cover w-full h-full ${className}`}
-      />
+      <div className="relative w-full h-full overflow-hidden bg-surface-900">
+        {!loaded && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-br from-surface-850 via-surface-800 to-surface-900 animate-pulse"
+          />
+        )}
+        <img
+          src={currentSrc}
+          alt={alt || `${title}${event?.artist ? ` — ${event.artist}` : ''} event poster`}
+          onLoad={() => setLoaded(true)}
+          onError={handleImgError}
+          loading={eager ? 'eager' : 'lazy'}
+          decoding="async"
+          className={`object-cover w-full h-full transition-opacity duration-300 ${
+            loaded ? 'opacity-100' : 'opacity-0'
+          } ${className}`}
+        />
+      </div>
     );
   }
 
@@ -50,7 +81,6 @@ export default function EventPoster({
       role="img"
       aria-label={alt || `${title} poster placeholder`}
     >
-      {/* Subtle geometric glow orbs */}
       <div className="absolute -top-10 -right-10 w-36 h-36 rounded-full bg-white/15 blur-2xl" />
       <div className="absolute -bottom-10 -left-10 w-36 h-36 rounded-full bg-black/30 blur-2xl" />
       <div

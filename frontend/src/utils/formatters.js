@@ -100,3 +100,39 @@ export function getPosterGradient(id = 1) {
   const idx = Math.abs(Number(id) || 0) % POSTER_GRADIENTS.length;
   return POSTER_GRADIENTS[idx];
 }
+
+const CATEGORY_POSTER_DEFAULTS = {
+  concerts: '/posters/sufi-night-live.jpg',
+  music: '/posters/sufi-night-live.jpg',
+  concert: '/posters/sufi-night-live.jpg',
+  comedy: '/posters/chai-chaos-punchlines.jpg',
+  theatre: '/posters/midnight-monsoon-play.jpg',
+  workshops: '/posters/analog-cyanotype-lab.jpg',
+  nightlife: '/posters/neon-monsoon.jpg',
+  festivals: '/posters/deccan-sound-fest.jpg',
+  festival: '/posters/deccan-sound-fest.jpg',
+  food: '/posters/street-food-carnival.jpg',
+  cultural: '/posters/cultural-heritage-fest.jpg',
+  conference: '/posters/ai-cloud-summit.jpg',
+  sports: '/posters/premier-cricket-night.jpg',
+};
+
+export function getCategoryFallbackPoster(category = '') {
+  const key = String(category || '').trim().toLowerCase();
+  return CATEGORY_POSTER_DEFAULTS[key] || '/posters/sufi-night-live.jpg';
+}
+
+export const CURATED_POSTER_CHOICES = [
+  { label: 'Concert / Sufi Live', url: '/posters/sufi-night-live.jpg' },
+  { label: 'IndiPop Stage', url: '/posters/indipop-unplugged.jpg' },
+  { label: 'Jazz & Acoustic', url: '/posters/howrah-twilight-jazz.jpg' },
+  { label: 'Comedy Stand-Up', url: '/posters/chai-chaos-punchlines.jpg' },
+  { label: 'Food & Street Carnival', url: '/posters/street-food-carnival.jpg' },
+  { label: 'Cultural Heritage Fest', url: '/posters/cultural-heritage-fest.jpg' },
+  { label: 'Music & Indie Festival', url: '/posters/deccan-sound-fest.jpg' },
+  { label: 'Nightlife / Electronic', url: '/posters/neon-monsoon.jpg' },
+  { label: 'Theatre Drama', url: '/posters/midnight-monsoon-play.jpg' },
+  { label: 'Art & Print Workshop', url: '/posters/analog-cyanotype-lab.jpg' },
+  { label: 'Tech Conference', url: '/posters/ai-cloud-summit.jpg' },
+  { label: 'Night Cricket / Sports', url: '/posters/premier-cricket-night.jpg' },
+];

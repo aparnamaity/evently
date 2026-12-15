@@ -45,6 +45,22 @@ export default function ExplorePage() {
     recordStep('/explore', 'Explore');
   }, [recordStep]);
 
+  // Sync state when URL search params change externally (e.g. clicking Footer city/category links)
+  useEffect(() => {
+    const paramQ = searchParams.get('q') || '';
+    const paramCity = searchParams.get('city') || 'All Cities';
+    const paramCat = searchParams.get('category') || 'All';
+    const paramFrom = searchParams.get('date_from') || '';
+    const paramTo = searchParams.get('date_to') || '';
+    const paramSort = searchParams.get('sort') || 'popular';
+    setQ((prev) => (prev !== paramQ ? paramQ : prev));
+    setCity((prev) => (prev !== paramCity ? paramCity : prev));
+    setCategory((prev) => (prev !== paramCat ? paramCat : prev));
+    setDateFrom((prev) => (prev !== paramFrom ? paramFrom : prev));
+    setDateTo((prev) => (prev !== paramTo ? paramTo : prev));
+    setSortBy((prev) => (prev !== paramSort ? paramSort : prev));
+  }, [searchParams]);
+
   const fetchFiltered = useCallback(async () => {
     setLoading(true);
     setError('');

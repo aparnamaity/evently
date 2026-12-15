@@ -61,11 +61,21 @@ export default function EventDetailsPage() {
     loadEvent();
   }, [loadEvent]);
 
+  const totalSelectedQuick = useMemo(
+    () => Object.values(quantities).reduce((s, n) => s + (n || 0), 0),
+    [quantities]
+  );
+
   const updateQty = (tt, delta) => {
     playClick();
     setQuantities((prev) => {
       const current = prev[tt.id] || 0;
-      const cap = Math.min(6, tt.available_quantity || 0);
+      const otherCount = Object.entries(prev).reduce(
+        (sum, [k, v]) => (String(k) === String(tt.id) ? sum : sum + (v || 0)),
+        0
+      );
+      const remainingOverall = Math.max(0, 6 - otherCount);
+      const cap = Math.min(remainingOverall, tt.available_quantity || 0);
       return { ...prev, [tt.id]: Math.max(0, Math.min(cap, current + delta)) };
     });
   };
@@ -328,7 +338,9 @@ export default function EventDetailsPage() {
                 </div>
                 <div>
                   <div className="text-xs text-slate-400">Presented by</div>
-                  <div className="font-semibold text-white">Noor Live &amp; Evently Curated</div>
+                  <div className="font-semibold text-white">
+                    {event.organizer_name || 'Evently Curated'}
+                  </div>
                 </div>
               </div>
               <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-300">
@@ -396,7 +408,11 @@ export default function EventDetailsPage() {
                       <span className="w-6 text-center font-bold text-white">{qty}</span>
                       <button
                         type="button"
-                        disabled={soldOut || qty >= Math.min(6, tt.available_quantity)}
+                        disabled={
+                          soldOut ||
+                          qty >= tt.available_quantity ||
+                          totalSelectedQuick >= 6
+                        }
                         onClick={() => updateQty(tt, 1)}
                         aria-label={`Add ${tt.name} ticket`}
                         className="min-h-[44px] min-w-[44px] rounded-xl bg-brand-violet/30 hover:bg-brand-violet/50 disabled:opacity-30 flex items-center justify-center text-white"

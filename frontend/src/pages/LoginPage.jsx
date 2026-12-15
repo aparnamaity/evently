@@ -5,6 +5,12 @@ import { useAuth } from '../context/AuthContext';
 import { useJourney } from '../context/JourneyContext';
 import { useSound } from '../hooks/useSound';
 
+const DEMO_ACCOUNTS = [
+  { role: 'customer', label: 'Customer', email: 'ananya@evently.in', pass: 'demo1234' },
+  { role: 'organizer', label: 'Organizer', email: 'org@demo.com', pass: 'organizer123' },
+  { role: 'admin', label: 'Admin', email: 'admin@demo.com', pass: 'admin1234' },
+];
+
 export default function LoginPage() {
   const { login, switchRole, isMockMode } = useAuth();
   const { recordStep } = useJourney();
@@ -22,17 +28,23 @@ export default function LoginPage() {
   }, [recordStep]);
 
   const destination = location.state?.from || '/';
+  const reason = location.state?.reason || '';
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const performLogin = async (targetEmail, targetPassword) => {
     setSubmitting(true);
     setError('');
     try {
-      const user = await login({ email, password });
+      const user = await login({ email: targetEmail, password: targetPassword });
       playSuccess();
-      if (user?.role === 'organizer') navigate('/organizer', { replace: true });
-      else if (user?.role === 'admin') navigate('/admin', { replace: true });
-      else navigate(destination, { replace: true });
+      if (location.state?.from) {
+        navigate(destination, { replace: true });
+      } else if (user?.role === 'organizer') {
+        navigate('/organizer', { replace: true });
+      } else if (user?.role === 'admin') {
+        navigate('/admin', { replace: true });
+      } else {
+        navigate(destination, { replace: true });
+      }
     } catch (err) {
       playError();
       setError(err.message || 'Sign in failed.');
@@ -41,12 +53,23 @@ export default function LoginPage() {
     }
   };
 
-  const handleQuickRole = async (role) => {
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    await performLogin(email, password);
+  };
+
+  const handleQuickDemo = async (acc) => {
     playClick();
-    await switchRole(role);
-    if (role === 'organizer') navigate('/organizer');
-    else if (role === 'admin') navigate('/admin');
-    else navigate('/');
+    setEmail(acc.email);
+    setPassword(acc.pass);
+    if (isMockMode) {
+      await switchRole(acc.role);
+      if (acc.role === 'organizer') navigate('/organizer');
+      else if (acc.role === 'admin') navigate('/admin');
+      else navigate(destination);
+      return;
+    }
+    await performLogin(acc.email, acc.pass);
   };
 
   return (
@@ -59,6 +82,12 @@ export default function LoginPage() {
           <h1 className="font-display font-extrabold text-2xl text-white">Welcome back</h1>
           <p className="text-sm text-slate-400">Sign in to access your QR tickets &amp; studio</p>
         </div>
+
+        {reason && (
+          <div className="p-3 rounded-xl bg-brand-violet/20 border border-brand-violet/40 text-xs text-slate-100">
+            {reason}
+          </div>
+        )}
 
         {error && (
           <div
@@ -104,25 +133,24 @@ export default function LoginPage() {
           </button>
         </form>
 
-        {isMockMode && (
-          <div className="pt-4 border-t border-white/10 space-y-2.5">
-            <p className="text-xs text-center text-slate-400">
-              Mock Mode — Jump straight into any role:
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              {['customer', 'organizer', 'admin'].map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  onClick={() => handleQuickRole(r)}
-                  className="min-h-[40px] rounded-xl bg-white/5 hover:bg-brand-violet/25 border border-white/10 text-xs font-semibold capitalize text-white"
-                >
-                  {r}
-                </button>
-              ))}
-            </div>
+        <div className="pt-4 border-t border-white/10 space-y-2.5">
+          <p className="text-xs text-center text-slate-400">
+            Demo Accounts — Instant sign-in as:
+          </p>
+          <div className="grid grid-cols-3 gap-2">
+            {DEMO_ACCOUNTS.map((acc) => (
+              <button
+                key={acc.role}
+                type="button"
+                disabled={submitting}
+                onClick={() => handleQuickDemo(acc)}
+                className="min-h-[40px] rounded-xl bg-white/5 hover:bg-brand-violet/25 border border-white/10 text-xs font-semibold text-white transition-colors"
+              >
+                {acc.label}
+              </button>
+            ))}
           </div>
-        )}
+        </div>
 
         <p className="text-center text-xs text-slate-400">
           New to Evently?{' '}

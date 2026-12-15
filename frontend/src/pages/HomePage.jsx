@@ -4,6 +4,8 @@ import {
   ArrowRight,
   Calendar,
   Compass,
+  Cpu,
+  Landmark,
   Laugh,
   MapPin,
   Music,
@@ -14,7 +16,9 @@ import {
   Theater,
   Ticket,
   TrendingUp,
+  Trophy,
   Users,
+  Utensils,
   Zap,
 } from 'lucide-react';
 import { getEvents } from '../api/events';
@@ -29,10 +33,14 @@ import { EmptyState, ErrorState, EventCardSkeleton } from '../components/States'
 const CATEGORY_META = {
   Concerts: { icon: Music, gradient: 'from-violet-600/25 to-fuchsia-600/20 border-violet-400/25' },
   Comedy: { icon: Laugh, gradient: 'from-amber-500/20 to-rose-500/20 border-amber-400/25' },
+  Food: { icon: Utensils, gradient: 'from-orange-500/20 to-rose-500/20 border-orange-400/25' },
+  Cultural: { icon: Landmark, gradient: 'from-fuchsia-600/25 to-amber-500/20 border-fuchsia-400/25' },
   Theatre: { icon: Theater, gradient: 'from-indigo-600/25 to-purple-600/20 border-indigo-400/25' },
   Workshops: { icon: Palette, gradient: 'from-cyan-500/20 to-violet-500/20 border-cyan-400/25' },
   Nightlife: { icon: Zap, gradient: 'from-pink-600/25 to-rose-600/20 border-pink-400/25' },
   Festivals: { icon: Sparkles, gradient: 'from-emerald-500/20 to-teal-500/20 border-emerald-400/25' },
+  Sports: { icon: Trophy, gradient: 'from-emerald-500/25 to-cyan-500/20 border-emerald-400/30' },
+  Conference: { icon: Cpu, gradient: 'from-blue-600/25 to-violet-600/20 border-blue-400/25' },
 };
 
 export default function HomePage() {
@@ -108,7 +116,8 @@ export default function HomePage() {
   const heroEvent = events.find((e) => e.featured) || sortedUpcoming[0];
   const heroCards = sortedUpcoming.slice(0, 4);
 
-  const trendingEvents = events.filter((e) => e.trending).slice(0, 3);
+  const trendingList = events.filter((e) => e.trending);
+  const trendingEvents = (trendingList.length > 0 ? trendingList : sortedUpcoming).slice(0, 3);
   const featuredConcerts = events
     .filter((e) => e.category === 'Concerts' || e.featured)
     .slice(0, 3);
@@ -331,7 +340,7 @@ export default function HomePage() {
           </Link>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
           {CATEGORIES.map((cat) => {
             const meta = CATEGORY_META[cat] || CATEGORY_META.Concerts;
             const Icon = meta.icon;

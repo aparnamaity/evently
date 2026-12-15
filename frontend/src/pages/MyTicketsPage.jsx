@@ -46,6 +46,8 @@ export default function MyTicketsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [cancellingId, setCancellingId] = useState(null);
+  const [confirmCancelId, setConfirmCancelId] = useState(null);
+  const [statusNote, setStatusNote] = useState('');
   const qrRefs = useRef({});
 
   useEffect(() => {
@@ -73,11 +75,14 @@ export default function MyTicketsPage() {
   const handleCancel = async (bookingId) => {
     playClick();
     setCancellingId(bookingId);
+    setStatusNote('');
     try {
       await cancelBooking(bookingId);
       setBookings((prev) =>
         prev.map((b) => (b.id === bookingId ? { ...b, status: 'cancelled' } : b))
       );
+      setConfirmCancelId(null);
+      setStatusNote(`Booking #${bookingId} cancelled and seats released.`);
     } catch (err) {
       playError();
       setError(err.message || 'Could not cancel booking.');
@@ -120,6 +125,15 @@ export default function MyTicketsPage() {
         </span>
         <h1 className="font-display font-extrabold text-3xl text-white mt-1">My Tickets</h1>
       </div>
+
+      {statusNote && (
+        <div
+          role="status"
+          className="px-4 py-3 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-sm text-emerald-200"
+        >
+          {statusNote}
+        </div>
+      )}
 
       {/* Stat Cards: Booked / Checked In / Pending */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -219,15 +233,39 @@ export default function MyTicketsPage() {
                 </div>
 
                 {booking.status === 'confirmed' && (
-                  <button
-                    type="button"
-                    disabled={cancellingId === booking.id}
-                    onClick={() => handleCancel(booking.id)}
-                    className="btn-secondary !min-h-[40px] text-xs text-rose-300 border-rose-500/30 hover:bg-rose-500/20 self-start sm:self-center"
-                  >
-                    <XCircle className="w-4 h-4" />
-                    {cancellingId === booking.id ? 'Cancelling...' : 'Cancel Booking'}
-                  </button>
+                  <div className="flex items-center gap-2 self-start sm:self-center">
+                    {confirmCancelId === booking.id ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={cancellingId === booking.id}
+                          onClick={() => handleCancel(booking.id)}
+                          className="btn-secondary !min-h-[38px] !px-3 text-xs bg-rose-500/25 text-rose-100 border-rose-400/50"
+                        >
+                          {cancellingId === booking.id ? 'Cancelling...' : 'Confirm Cancel'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmCancelId(null)}
+                          className="btn-secondary !min-h-[38px] !px-3 text-xs"
+                        >
+                          Keep
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playClick();
+                          setConfirmCancelId(booking.id);
+                        }}
+                        className="btn-secondary !min-h-[40px] text-xs text-rose-300 border-rose-500/30 hover:bg-rose-500/20"
+                      >
+                        <XCircle className="w-4 h-4" />
+                        Cancel Booking
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
 

@@ -1,40 +1,662 @@
-from datetime import datetime
-from database import Sessionlocal, engine, Base
-from models.user import User
+import json
+import secrets
+import sys
+from datetime import datetime, timedelta
+from database import Base, Sessionlocal, engine
+from models import booking, event, seat, tickets, user  # noqa: F401
+from models.booking import Booking, Payment
 from models.event import Event, TicketType
+from models.seat import VenueLayout, VenueSeat
+from models.tickets import BookingTicket
+from models.user import User
 from security import hash_password
+from services import seat_service
+from services.db_init import ensure_sqlite_columns
 
-Base.metadata.create_all(bind=engine)
-db = Sessionlocal()
 
-if db.query(Event).count() == 0:
-    org = User(name="Demo Organizer", email="org@demo.com",
-            password_hash=hash_password("organizer123"), role="organizer")
-    admin = User(name="Demo Admin", email="admin@demo.com",
-            password_hash=hash_password("admin1234"), role="admin")
-    db.add(org)
-    db.add(admin)
-    db.flush()
+def _future(days: int, hour: int = 19, minute: int = 30) -> datetime:
+    base = datetime.now() + timedelta(days=days)
+    return base.replace(hour=hour, minute=minute, second=0, microsecond=0)
 
-    samples = [
-        ("Sufi Night Live", "Demo Artist 1", "Music", "Kolkata", "Netaji Indoor Stadium", datetime(2026, 12, 20, 19, 0)),
-        ("Laugh Riot", "Demo Comedian", "Comedy", "Mumbai", "NCPA Auditorium", datetime(2026, 12, 15, 20, 0)),
-        ("Winter Music Fest", "Various Artists", "Festival", "Delhi", "Jawaharlal Nehru Stadium", datetime(2026, 12, 28, 16, 0)),
-        ("Street Food Carnival", None, "Food", "Kolkata", "Science City Grounds", datetime(2026, 12, 12, 12, 0)),
-        ("AI & Cloud Summit", None, "Conference", "Bengaluru", "Palace Grounds", datetime(2027, 1, 10, 9, 30)),
-        ("Premier Cricket Night", None, "Sports", "Kolkata", "Eden Gardens", datetime(2027, 1, 5, 18, 0)),
-    ]
 
-    for title, artist, cat, city, venue, when in samples:
-        ev = Event(organizer_id=org.id, title=title, artist=artist,category=cat, city=city, venue=venue, event_date=when,description=f"{title} in {city}.", status="approved")
+SAMPLE_EVENTS = [
+    {
+        "title": "Sufi Night Live: Echoes of Maati",
+        "artist": "Zoya & The Noor Ensemble",
+        "category": "Concerts",
+        "city": "Kolkata",
+        "venue": "Netaji Indoor Stadium",
+        "days_ahead": 14,
+        "hour": 19,
+        "minute": 30,
+        "description": (
+            "An intimate candlelit evening blending Qawwali, Rajasthani folk, and modern "
+            "ambient strings under one roof. Experience acoustic mastery with custom spatial sound."
+        ),
+        "poster_url": "/posters/sufi-night-live.jpg",
+        "gallery_urls": [
+            "/posters/sufi-night-live.jpg",
+            "/hero/hero.jpg",
+            "/posters/howrah-twilight-jazz.jpg",
+        ],
+        "featured": True,
+        "trending": True,
+        "status": "approved",
+        "tiers": [
+            ("VIP", 3999, 22),
+            ("Premium", 2199, 28),
+            ("Standard", 1299, 32),
+            ("Economy", 799, 32),
+        ],
+    },
+    {
+        "title": "Laugh Riot: Chai, Chaos & Punchlines",
+        "artist": "Kabir Malhotra",
+        "category": "Comedy",
+        "city": "Mumbai",
+        "venue": "NCPA Tata Theatre, Nariman Point",
+        "days_ahead": 9,
+        "hour": 20,
+        "minute": 0,
+        "description": (
+            "90 minutes of razor-sharp observational stand-up about metro commutes, "
+            "startup jargon, and big fat Indian weddings — live and uncensored."
+        ),
+        "poster_url": "/posters/chai-chaos-punchlines.jpg",
+        "gallery_urls": [
+            "/posters/chai-chaos-punchlines.jpg",
+            "/hero/hero.jpg",
+        ],
+        "featured": False,
+        "trending": True,
+        "status": "approved",
+        "tiers": [
+            ("VIP", 1999, 22),
+            ("Premium", 1299, 28),
+            ("Standard", 799, 32),
+            ("Economy", 499, 32),
+        ],
+    },
+    {
+        "title": "Winter Music & Indie Fest",
+        "artist": "Various Indie Artists",
+        "category": "Festivals",
+        "city": "Delhi",
+        "venue": "Jawaharlal Nehru Stadium Lawn",
+        "days_ahead": 21,
+        "hour": 16,
+        "minute": 0,
+        "description": (
+            "Two open-air stages of indie rock, electronic fusion, artisanal coffee pop-ups, "
+            "and a twilight craft bazaar curated by Delhi's finest collectives."
+        ),
+        "poster_url": "/posters/deccan-sound-fest.jpg",
+        "gallery_urls": [
+            "/posters/deccan-sound-fest.jpg",
+            "/posters/indipop-unplugged.jpg",
+            "/hero/hero.jpg",
+        ],
+        "featured": True,
+        "trending": True,
+        "status": "approved",
+        "tiers": [
+            ("VIP", 5499, 22),
+            ("Premium", 3199, 28),
+            ("Standard", 1799, 32),
+            ("Economy", 1199, 32),
+        ],
+    },
+    {
+        "title": "Street Food & Spice Carnival",
+        "artist": "Chef Ranveer & 40+ Street Kitchens",
+        "category": "Food",
+        "city": "Kolkata",
+        "venue": "Science City Open Grounds",
+        "days_ahead": 11,
+        "hour": 12,
+        "minute": 30,
+        "description": (
+            "A vibrant culinary night market bringing together iconic regional chaats, "
+            "wood-fired biryanis, artisan desserts, and live acoustic folk sessions."
+        ),
+        "poster_url": "/posters/street-food-carnival.jpg",
+        "gallery_urls": [
+            "/posters/street-food-carnival.jpg",
+            "/posters/deccan-sound-fest.jpg",
+        ],
+        "featured": True,
+        "trending": True,
+        "status": "approved",
+        "tiers": [
+            ("VIP", 2499, 22),
+            ("Premium", 1499, 28),
+            ("Standard", 899, 32),
+            ("Economy", 499, 32),
+        ],
+    },
+    {
+        "title": "AI & Cloud Builders Summit",
+        "artist": "Keynote Speakers & Engineering Leaders",
+        "category": "Conference",
+        "city": "Bengaluru",
+        "venue": "Palace Grounds Convention Hall",
+        "days_ahead": 26,
+        "hour": 9,
+        "minute": 30,
+        "description": (
+            "Full-day engineering summit exploring production AI agents, distributed cloud "
+            "architectures, and live technical demos from India's top product teams."
+        ),
+        "poster_url": "/posters/ai-cloud-summit.jpg",
+        "gallery_urls": [
+            "/posters/ai-cloud-summit.jpg",
+            "/hero/hero.jpg",
+        ],
+        "featured": False,
+        "trending": False,
+        "status": "approved",
+        "tiers": [
+            ("VIP", 4999, 22),
+            ("Premium", 2999, 28),
+            ("Standard", 1599, 32),
+            ("Economy", 999, 32),
+        ],
+    },
+    {
+        "title": "Premier Cricket Night: T20 Floodlight Clash",
+        "artist": "Bengal Strikers vs Mumbai Mavericks",
+        "category": "Sports",
+        "city": "Kolkata",
+        "venue": "Eden Gardens Stadium",
+        "days_ahead": 30,
+        "hour": 19,
+        "minute": 0,
+        "description": (
+            "High-stakes night T20 showdown under the Eden Gardens floodlights with live "
+            "fan zones, halftime laser show, and hospitality pavilion seating."
+        ),
+        "poster_url": "/posters/premier-cricket-night.jpg",
+        "gallery_urls": [
+            "/posters/premier-cricket-night.jpg",
+            "/hero/hero.jpg",
+        ],
+        "featured": True,
+        "trending": True,
+        "status": "approved",
+        "tiers": [
+            ("VIP", 6999, 22),
+            ("Premium", 3499, 28),
+            ("Standard", 1799, 32),
+            ("Economy", 899, 32),
+        ],
+    },
+    {
+        "title": "Utsav: Cultural Heritage & Folk Arts Night",
+        "artist": "Kala Sangam & Baul Ensemble",
+        "category": "Cultural",
+        "city": "Delhi",
+        "venue": "Purana Qila Heritage Courtyard",
+        "days_ahead": 18,
+        "hour": 18,
+        "minute": 30,
+        "description": (
+            "Celebrate India's classical Kathak, Odissi, and mystic Baul traditions "
+            "against illuminated sandstone arches with curated craft exhibitions."
+        ),
+        "poster_url": "/posters/cultural-heritage-fest.jpg",
+        "gallery_urls": [
+            "/posters/cultural-heritage-fest.jpg",
+            "/posters/classical-raag-synth.jpg",
+            "/posters/sufi-night-live.jpg",
+        ],
+        "featured": True,
+        "trending": False,
+        "status": "approved",
+        "tiers": [
+            ("VIP", 3499, 22),
+            ("Premium", 1999, 28),
+            ("Standard", 1099, 32),
+            ("Economy", 599, 32),
+        ],
+    },
+    {
+        "title": "Neon Monsoon Electronic Tour",
+        "artist": "Aarav Sen (Kinetix)",
+        "category": "Nightlife",
+        "city": "Bengaluru",
+        "venue": "Jayamahal Palace Grounds",
+        "days_ahead": 16,
+        "hour": 20,
+        "minute": 30,
+        "description": (
+            "High-voltage synthwave, melodic techno, and reactive laser architecture "
+            "in an open-air heritage courtyard."
+        ),
+        "poster_url": "/posters/neon-monsoon.jpg",
+        "gallery_urls": [
+            "/posters/neon-monsoon.jpg",
+            "/posters/bollysynth-rooftop.jpg",
+            "/hero/hero.jpg",
+        ],
+        "featured": True,
+        "trending": True,
+        "status": "approved",
+        "tiers": [
+            ("VIP", 5499, 22),
+            ("Premium", 2999, 28),
+            ("Standard", 1699, 32),
+            ("Economy", 1199, 32),
+        ],
+    },
+    {
+        "title": "Howrah Twilight Jazz Collective",
+        "artist": "Meera Chatterjee Quartet",
+        "category": "Concerts",
+        "city": "Kolkata",
+        "venue": "Kala Mandir Auditorium",
+        "days_ahead": 23,
+        "hour": 18,
+        "minute": 30,
+        "description": (
+            "Brass, upright bass, and sitar-infused jazz standards celebrating "
+            "Kolkata's historic Park Street music heritage."
+        ),
+        "poster_url": "/posters/howrah-twilight-jazz.jpg",
+        "gallery_urls": [
+            "/posters/howrah-twilight-jazz.jpg",
+            "/posters/sufi-night-live.jpg",
+        ],
+        "featured": False,
+        "trending": False,
+        "status": "approved",
+        "tiers": [
+            ("VIP", 2499, 22),
+            ("Premium", 1499, 28),
+            ("Standard", 899, 32),
+            ("Economy", 599, 32),
+        ],
+    },
+    {
+        "title": "The Midnight Monsoon Play",
+        "artist": "Natakghar Repertory",
+        "category": "Theatre",
+        "city": "Mumbai",
+        "venue": "Prithvi Theatre, Juhu",
+        "days_ahead": 19,
+        "hour": 19,
+        "minute": 0,
+        "description": (
+            "A gripping contemporary stage drama set inside a colonial bookstore during "
+            "a cyclone, featuring live Foley sound design."
+        ),
+        "poster_url": "/posters/midnight-monsoon-play.jpg",
+        "gallery_urls": [
+            "/posters/midnight-monsoon-play.jpg",
+            "/hero/hero.jpg",
+        ],
+        "featured": False,
+        "trending": False,
+        "status": "approved",
+        "tiers": [
+            ("VIP", 1499, 22),
+            ("Premium", 999, 28),
+            ("Standard", 599, 32),
+            ("Economy", 399, 32),
+        ],
+    },
+    {
+        "title": "Analog Film & Cyanotype Lab",
+        "artist": "Rhea Deshmukh Studio",
+        "category": "Workshops",
+        "city": "Mumbai",
+        "venue": "Kala Ghoda Arts Loft",
+        "days_ahead": 12,
+        "hour": 11,
+        "minute": 0,
+        "description": (
+            "Hands-on 3-hour printmaking and cyanotype blueprint workshop. All archival "
+            "cotton paper, botanicals, and chemicals included."
+        ),
+        "poster_url": "/posters/analog-cyanotype-lab.jpg",
+        "gallery_urls": [
+            "/posters/analog-cyanotype-lab.jpg",
+            "/posters/cultural-heritage-fest.jpg",
+        ],
+        "featured": False,
+        "trending": False,
+        "status": "approved",
+        "tiers": [
+            ("VIP", 2400, 12),
+            ("Premium", 1850, 18),
+            ("Standard", 1250, 24),
+        ],
+    },
+    {
+        "title": "BollySynth Midnight Rooftop",
+        "artist": "DJ Kavya & Live Percussionists",
+        "category": "Nightlife",
+        "city": "Mumbai",
+        "venue": "Lower Parel Skydeck",
+        "days_ahead": 35,
+        "hour": 21,
+        "minute": 30,
+        "description": (
+            "Retro 90s grooves reimagined with live dholak, synth arpeggios, and "
+            "panoramic Mumbai skyline views. Pending admin curation."
+        ),
+        "poster_url": "/posters/bollysynth-rooftop.jpg",
+        "gallery_urls": [
+            "/posters/bollysynth-rooftop.jpg",
+            "/posters/neon-monsoon.jpg",
+        ],
+        "featured": False,
+        "trending": False,
+        "status": "pending",
+        "tiers": [
+            ("VIP", 3500, 22),
+            ("Premium", 2200, 28),
+            ("Standard", 1200, 32),
+        ],
+    },
+    {
+        "title": "IndiPop Unplugged: Monsoon Diaries",
+        "artist": "Vikramaditya & Tara",
+        "category": "Concerts",
+        "city": "Bengaluru",
+        "venue": "Manpho Convention Arena",
+        "days_ahead": 28,
+        "hour": 19,
+        "minute": 30,
+        "description": (
+            "Full-band acoustic & electric arena showcase featuring chart-topping "
+            "Hindi indie anthems and unreleased album previews."
+        ),
+        "poster_url": "/posters/indipop-unplugged.jpg",
+        "gallery_urls": [
+            "/posters/indipop-unplugged.jpg",
+            "/hero/hero.jpg",
+        ],
+        "featured": True,
+        "trending": False,
+        "status": "approved",
+        "tiers": [
+            ("VIP", 4499, 22),
+            ("Premium", 2499, 28),
+            ("Standard", 1399, 32),
+            ("Economy", 899, 32),
+        ],
+    },
+]
 
-        db.add(ev)
-        db.flush()
-        for name, price, qty in [("General", 999, 100), ("Premium", 1999, 50), ("VIP", 3999, 20)]:
-            db.add(TicketType(event_id=ev.id, name=name, price=price,
-                              total_quantity=qty, available_quantity=qty))
-    db.commit()
-    print("Sample data added")
-else:
-    print("Data already exists")
-db.close()
+
+def seed_database(reset: bool = False):
+    Base.metadata.create_all(bind=engine)
+    ensure_sqlite_columns()
+    db = Sessionlocal()
+
+    try:
+        if reset:
+            db.query(BookingTicket).delete()
+            db.query(Payment).delete()
+            db.query(VenueSeat).delete()
+            db.query(VenueLayout).delete()
+            db.query(Booking).delete()
+            db.query(TicketType).delete()
+            db.query(Event).delete()
+            db.query(User).delete()
+            db.commit()
+
+        # Ensure demo users exist
+        def ensure_user(name: str, email: str, password: str, role: str) -> User:
+            u = db.query(User).filter(User.email == email).first()
+            if not u:
+                u = User(
+                    name=name,
+                    email=email,
+                    password_hash=hash_password(password),
+                    role=role,
+                )
+                db.add(u)
+                db.flush()
+            return u
+
+        org = ensure_user("Demo Organizer", "org@demo.com", "organizer123", "organizer")
+        admin = ensure_user("Demo Admin", "admin@demo.com", "admin1234", "admin")
+        customer = ensure_user("Ananya Verma", "ananya@evently.in", "demo1234", "customer")
+        other_customer = ensure_user("Siddharth Rao", "siddharth@evently.in", "demo1234", "customer")
+        db.commit()
+
+        # Remove leftover invalid test event ("https://posterurl") if present and unbooked
+        bad_ev = db.query(Event).filter(Event.poster_url == "https://posterurl").first()
+        if bad_ev:
+            has_bookings = db.query(Booking).filter(Booking.event_id == bad_ev.id).count() > 0
+            if not has_bookings:
+                db.query(VenueSeat).filter(VenueSeat.event_id == bad_ev.id).delete()
+                db.query(VenueLayout).filter(VenueLayout.event_id == bad_ev.id).delete()
+                db.query(TicketType).filter(TicketType.event_id == bad_ev.id).delete()
+                db.delete(bad_ev)
+                db.commit()
+
+        existing_events = db.query(Event).all()
+        existing_by_title = {e.title.lower(): e for e in existing_events}
+
+        # Upgrade any legacy seeded events that had missing poster_url or past dates
+        legacy_title_map = {
+            "sufi night live": SAMPLE_EVENTS[0],
+            "laugh riot": SAMPLE_EVENTS[1],
+            "winter music fest": SAMPLE_EVENTS[2],
+            "street food carnival": SAMPLE_EVENTS[3],
+            "ai & cloud summit": SAMPLE_EVENTS[4],
+            "premier cricket night": SAMPLE_EVENTS[5],
+        }
+        for ev in existing_events:
+            spec = legacy_title_map.get(ev.title.lower())
+            if spec:
+                ev.title = spec["title"]
+                ev.artist = spec["artist"]
+                ev.category = spec["category"]
+                ev.city = spec["city"]
+                ev.venue = spec["venue"]
+                ev.event_date = _future(spec["days_ahead"], spec["hour"], spec["minute"])
+                ev.description = spec["description"]
+                ev.poster_url = spec["poster_url"]
+                ev.gallery_urls = json.dumps(spec["gallery_urls"])
+                ev.featured = spec["featured"]
+                ev.trending = spec["trending"]
+                existing_by_title[ev.title.lower()] = ev
+        db.commit()
+
+        # Insert any missing curated sample events
+        created_events = []
+        for spec in SAMPLE_EVENTS:
+            if spec["title"].lower() in existing_by_title:
+                ev = existing_by_title[spec["title"].lower()]
+            else:
+                ev = Event(
+                    organizer_id=org.id,
+                    title=spec["title"],
+                    artist=spec["artist"],
+                    category=spec["category"],
+                    city=spec["city"],
+                    venue=spec["venue"],
+                    event_date=_future(spec["days_ahead"], spec["hour"], spec["minute"]),
+                    description=spec["description"],
+                    poster_url=spec["poster_url"],
+                    gallery_urls=json.dumps(spec["gallery_urls"]),
+                    featured=spec["featured"],
+                    trending=spec["trending"],
+                    status=spec["status"],
+                )
+                db.add(ev)
+                db.flush()
+                for tier_name, price, qty in spec["tiers"]:
+                    db.add(
+                        TicketType(
+                            event_id=ev.id,
+                            name=tier_name,
+                            price=price,
+                            total_quantity=qty,
+                            available_quantity=qty,
+                        )
+                    )
+                db.commit()
+                db.refresh(ev)
+                created_events.append(ev)
+
+            # Ensure venue layout exists for every event
+            seat_service.generate_venue_layout_for_event(db, ev, pre_block_seats=True)
+
+        # Create realistic sample bookings if no bookings exist yet so seats show booked/held states & My Tickets works
+        if db.query(Booking).count() == 0:
+            sufi_ev = db.query(Event).filter(Event.title == SAMPLE_EVENTS[0]["title"]).first()
+            comedy_ev = db.query(Event).filter(Event.title == SAMPLE_EVENTS[1]["title"]).first()
+
+            if sufi_ev:
+                prem_seats = (
+                    db.query(VenueSeat)
+                    .filter(
+                        VenueSeat.event_id == sufi_ev.id,
+                        VenueSeat.section == "Premium",
+                        VenueSeat.status == "available",
+                    )
+                    .order_by(VenueSeat.row_label, VenueSeat.seat_number)
+                    .limit(2)
+                    .all()
+                )
+                if prem_seats:
+                    subtotal = sum(s.price for s in prem_seats)
+                    fee = round(subtotal * 0.04)
+                    b1 = Booking(
+                        user_id=customer.id,
+                        event_id=sufi_ev.id,
+                        subtotal_amount=subtotal,
+                        convenience_fee=fee,
+                        total_amount=subtotal + fee,
+                        status="confirmed",
+                        booking_mode="seats",
+                        attendee_name=customer.name,
+                        attendee_email=customer.email,
+                        attendee_phone="+91 98765 43210",
+                        payment_method="UPI",
+                    )
+                    db.add(b1)
+                    db.flush()
+                    db.add(
+                        Payment(
+                            booking_id=b1.id,
+                            amount=b1.total_amount,
+                            status="success",
+                            payment_method="UPI",
+                            payment_mode="demo",
+                            is_demo=True,
+                            transaction_ref=f"DEMO-{secrets.token_hex(5).upper()}",
+                        )
+                    )
+                    for idx, s in enumerate(prem_seats):
+                        s.status = "booked"
+                        s.booking_id = b1.id
+                        tt = db.get(TicketType, s.ticket_type_id)
+                        if tt and tt.available_quantity > 0:
+                            tt.available_quantity -= 1
+                        code = "EVT-5001-C7K9" if idx == 0 else f"EVT-{secrets.token_hex(4).upper()}"
+                        db.add(
+                            BookingTicket(
+                                booking_id=b1.id,
+                                ticket_type_id=s.ticket_type_id,
+                                venue_seat_id=s.id,
+                                seat_label=s.seat_code,
+                                section_name=s.section,
+                                row_label=s.row_label,
+                                seat_number=s.seat_number,
+                                price=s.price,
+                                ticket_code=code,
+                            )
+                        )
+
+                # Also mark 2 VIP seats booked by Siddharth and 2 seats temporarily held so legend colors are immediately showcased
+                vip_seats = (
+                    db.query(VenueSeat)
+                    .filter(
+                        VenueSeat.event_id == sufi_ev.id,
+                        VenueSeat.section == "VIP",
+                        VenueSeat.status == "available",
+                    )
+                    .order_by(VenueSeat.row_label, VenueSeat.seat_number)
+                    .limit(4)
+                    .all()
+                )
+                if len(vip_seats) >= 2:
+                    b2_seats = vip_seats[:2]
+                    sub2 = sum(s.price for s in b2_seats)
+                    fee2 = round(sub2 * 0.04)
+                    b2 = Booking(
+                        user_id=other_customer.id,
+                        event_id=sufi_ev.id,
+                        subtotal_amount=sub2,
+                        convenience_fee=fee2,
+                        total_amount=sub2 + fee2,
+                        status="confirmed",
+                        booking_mode="seats",
+                        attendee_name=other_customer.name,
+                        attendee_email=other_customer.email,
+                        payment_method="Card",
+                    )
+                    db.add(b2)
+                    db.flush()
+                    db.add(
+                        Payment(
+                            booking_id=b2.id,
+                            amount=b2.total_amount,
+                            status="success",
+                            payment_method="Card",
+                            payment_mode="demo",
+                            is_demo=True,
+                            transaction_ref=f"DEMO-{secrets.token_hex(5).upper()}",
+                        )
+                    )
+                    for s in b2_seats:
+                        s.status = "booked"
+                        s.booking_id = b2.id
+                        tt = db.get(TicketType, s.ticket_type_id)
+                        if tt and tt.available_quantity > 0:
+                            tt.available_quantity -= 1
+                        db.add(
+                            BookingTicket(
+                                booking_id=b2.id,
+                                ticket_type_id=s.ticket_type_id,
+                                venue_seat_id=s.id,
+                                seat_label=s.seat_code,
+                                section_name=s.section,
+                                row_label=s.row_label,
+                                seat_number=s.seat_number,
+                                price=s.price,
+                                ticket_code=f"EVT-{secrets.token_hex(4).upper()}",
+                            )
+                        )
+
+            if comedy_ev:
+                std_seats = (
+                    db.query(VenueSeat)
+                    .filter(
+                        VenueSeat.event_id == comedy_ev.id,
+                        VenueSeat.status == "available",
+                    )
+                    .limit(2)
+                    .all()
+                )
+                for s in std_seats:
+                    s.status = "booked"
+                    tt = db.get(TicketType, s.ticket_type_id)
+                    if tt and tt.available_quantity > 0:
+                        tt.available_quantity -= 1
+
+            db.commit()
+
+        print("Database seeded and upgraded successfully.")
+    finally:
+        db.close()
+
+
+if __name__ == "__main__":
+    reset_flag = "--reset" in sys.argv
+    seed_database(reset=reset_flag)

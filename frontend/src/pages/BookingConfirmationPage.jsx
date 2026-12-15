@@ -82,19 +82,32 @@ export default function BookingConfirmationPage() {
         <div className="w-16 h-16 mx-auto rounded-2xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-300">
           <CheckCircle2 className="w-9 h-9" />
         </div>
-        <h1 className="font-display font-extrabold text-3xl text-white">Booking Confirmed!</h1>
+        <div className="flex items-center justify-center gap-2">
+          <h1 className="font-display font-extrabold text-3xl text-white">Booking Confirmed!</h1>
+          {booking.is_demo_payment !== false && (
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 border border-amber-400/35 text-amber-200">
+              Demo Payment
+            </span>
+          )}
+        </div>
         <p className="text-sm text-slate-300">
           Booking ID <strong className="text-white">#{booking.id}</strong> · Total paid{' '}
           <strong className="text-brand-fuchsia">{formatINR(booking.total_amount)}</strong>
+          {booking.transaction_ref && (
+            <>
+              {' '}
+              · Ref <code className="text-xs text-slate-200">{booking.transaction_ref}</code>
+            </>
+          )}
         </p>
         <div className="flex flex-wrap items-center justify-center gap-4 text-xs sm:text-sm text-slate-300 pt-1">
           <span className="inline-flex items-center gap-1.5">
             <Calendar className="w-4 h-4 text-brand-violet" />
-            {formatEventDate(booking.event_date)}
+            {formatEventDate(booking.event_date || booking.event?.event_date)}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <MapPin className="w-4 h-4 text-brand-magenta" />
-            {booking.venue}, {booking.city}
+            {booking.venue || booking.event?.venue}, {booking.city || booking.event?.city}
           </span>
         </div>
       </div>

@@ -1,8 +1,8 @@
 /**
  * api/auth.js
  * -----------
- * Authentication endpoints (planned in Phase 3+ of backend).
- * In mock mode, supports email/password login, signup, and instant role switching.
+ * Authentication endpoints backed by FastAPI (/auth/login, /auth/signup, /auth/me).
+ * Preserves mock mode support when VITE_USE_MOCK !== 'false'.
  */
 import { request, USE_MOCK } from './client';
 import { mockDelay, mockStore } from '../mock/store';
@@ -22,7 +22,7 @@ export async function login({ email, password }) {
     }
     const lower = email.toLowerCase();
     let role = 'customer';
-    if (lower.includes('organizer')) role = 'organizer';
+    if (lower.includes('organizer') || lower.includes('org@')) role = 'organizer';
     if (lower.includes('admin')) role = 'admin';
 
     const user = {
@@ -35,10 +35,15 @@ export async function login({ email, password }) {
     return { access_token: fakeToken, token_type: 'bearer', user };
   }
 
-  // TODO(CONNECT): POST /auth/login
+  // FastAPI OAuth2PasswordRequestForm expects x-www-form-urlencoded `username` + `password`
+  const formBody = new URLSearchParams();
+  formBody.set('username', email.trim());
+  formBody.set('password', password);
+
   const data = await request('/auth/login', {
     method: 'POST',
-    body: { email, password },
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: formBody,
   });
   if (data?.access_token) setToken(data.access_token);
   return data;
@@ -62,7 +67,6 @@ export async function signup({ name, email, password, role = 'customer' }) {
     return { access_token: fakeToken, token_type: 'bearer', user };
   }
 
-  // TODO(CONNECT): POST /auth/signup
   const data = await request('/auth/signup', {
     method: 'POST',
     body: { name, email, password, role },
@@ -81,7 +85,6 @@ export async function getMe() {
     return mockStore.usersByRole.customer;
   }
 
-  // TODO(CONNECT): GET /auth/me
   return request('/auth/me');
 }
 

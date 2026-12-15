@@ -1,7 +1,8 @@
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
-from models.event import Event, TicketType
 from models.booking import Booking, Payment
+from models.event import Event, TicketType
+from models.seat import VenueLayout, VenueSeat
 
 
 def get_owned_event(db: Session, user, event_id: int) -> Event:
@@ -21,16 +22,22 @@ def remove_event(db: Session, user, event_id: int):
     bookings = db.query(Booking).filter(Booking.event_id == event.id).all()
 
     try:
-        # no bookings: safe to really delete
+        # No bookings: safe to delete event, ticket types, and venue layout/seats
         if not bookings:
-            db.query(TicketType).filter(
-                TicketType.event_id == event.id
-            ).delete(synchronize_session=False)
+            db.query(VenueSeat).filter(VenueSeat.event_id == event.id).delete(
+                synchronize_session=False
+            )
+            db.query(VenueLayout).filter(VenueLayout.event_id == event.id).delete(
+                synchronize_session=False
+            )
+            db.query(TicketType).filter(TicketType.event_id == event.id).delete(
+                synchronize_session=False
+            )
             db.delete(event)
             db.commit()
             return {"message": "Event deleted", "cancelled_bookings": 0}
 
-        # has bookings: cancel the event and refund every confirmed booking
+        # Has bookings: cancel the event, release seats, and refund every confirmed booking
         cancelled = 0
         for b in bookings:
             if b.status == "confirmed":
@@ -40,6 +47,15 @@ def remove_event(db: Session, user, event_id: int):
                     payment.status = "refunded"
                 cancelled += 1
 
+        db.query(VenueSeat).filter(VenueSeat.event_id == event.id).update(
+            {
+                VenueSeat.status: "blocked",
+                VenueSeat.held_by_user_id: None,
+                VenueSeat.hold_token: None,
+                VenueSeat.hold_expires_at: None,
+            },
+            synchronize_session=False,
+        )
         event.status = "cancelled"
         db.commit()
         return {"message": "Event cancelled", "cancelled_bookings": cancelled}

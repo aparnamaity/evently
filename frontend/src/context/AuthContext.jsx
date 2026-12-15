@@ -24,6 +24,7 @@ export function AuthProvider({ children }) {
           if (active) setUser(demo);
         }
       } catch {
+        authApi.logout();
         if (active) setUser(null);
       } finally {
         if (active) setLoading(false);

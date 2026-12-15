@@ -14,10 +14,14 @@ export const CITIES = ['All Cities', 'Kolkata', 'Mumbai', 'Delhi', 'Bengaluru'];
 export const CATEGORIES = [
   'Concerts',
   'Comedy',
+  'Food',
+  'Cultural',
   'Theatre',
   'Workshops',
   'Nightlife',
   'Festivals',
+  'Sports',
+  'Conference',
 ];
 
 export const INITIAL_EVENTS = [

@@ -18,11 +18,21 @@ export default function TicketModal({ event, open, onClose }) {
 
   const ticketTypes = event?.ticket_types || [];
 
+  const totalSelectedCount = useMemo(
+    () => Object.values(quantities).reduce((s, n) => s + (n || 0), 0),
+    [quantities]
+  );
+
   const updateQty = (tt, delta) => {
     playClick();
     setQuantities((prev) => {
       const current = prev[tt.id] || 0;
-      const maxAllowed = Math.min(6, tt.available_quantity || 0);
+      const otherCount = Object.entries(prev).reduce(
+        (sum, [k, v]) => (String(k) === String(tt.id) ? sum : sum + (v || 0)),
+        0
+      );
+      const remainingOverall = Math.max(0, 6 - otherCount);
+      const maxAllowed = Math.min(remainingOverall, tt.available_quantity || 0);
       const next = Math.max(0, Math.min(maxAllowed, current + delta));
       return { ...prev, [tt.id]: next };
     });
@@ -135,7 +145,11 @@ export default function TicketModal({ event, open, onClose }) {
                   </span>
                   <button
                     type="button"
-                    disabled={soldOut || qty >= Math.min(6, tt.available_quantity)}
+                    disabled={
+                      soldOut ||
+                      qty >= tt.available_quantity ||
+                      totalSelectedCount >= 6
+                    }
                     onClick={() => updateQty(tt, 1)}
                     aria-label={`Increase ${tt.name} quantity`}
                     className="min-h-[44px] min-w-[44px] rounded-xl bg-brand-violet/30 hover:bg-brand-violet/50 disabled:opacity-30 flex items-center justify-center text-white"

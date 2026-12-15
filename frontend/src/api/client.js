@@ -40,18 +40,28 @@ export async function request(path, options = {}) {
   }
 
   const token = getToken();
+  const isFormEncoded =
+    body instanceof URLSearchParams ||
+    (headers['Content-Type'] && headers['Content-Type'].includes('application/x-www-form-urlencoded'));
   const finalHeaders = {
-    ...(body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+    ...(body instanceof FormData || isFormEncoded
+      ? {}
+      : { 'Content-Type': 'application/json' }),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...headers,
   };
+
+  let serializedBody = body;
+  if (body !== undefined && !(body instanceof FormData) && !(body instanceof URLSearchParams)) {
+    serializedBody = isFormEncoded ? String(body) : JSON.stringify(body);
+  }
 
   let response;
   try {
     response = await fetch(url, {
       method,
       headers: finalHeaders,
-      body: body !== undefined && !(body instanceof FormData) ? JSON.stringify(body) : body,
+      body: serializedBody,
     });
   } catch (networkErr) {
     throw new ApiError(
