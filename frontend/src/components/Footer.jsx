@@ -6,7 +6,7 @@ export default function Footer() {
   const { playClick } = useSound();
 
   return (
-    <footer className="border-t border-white/10 bg-gradient-to-b from-[#101B3D]/65 via-surface-950/95 to-surface-950 mt-16 pb-24 md:pb-10">
+    <footer className="border-t border-white/10 bg-gradient-to-b from-[#101B3D]/65 via-surface-950/95 to-surface-950 mt-16 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-10">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
         <div>
           <div className="mb-3">
@@ -80,8 +80,19 @@ export default function Footer() {
         </div>
       </div>
 
-      <div className="border-t border-white/5 py-4 text-center text-xs text-slate-500">
-        © {new Date().getFullYear()} Evently India. Built for live experiences.
+      <div className="border-t border-white/5 px-4 py-4 text-center text-xs text-slate-500 space-y-1">
+        <p>© 2026 Evently India. Built for live experiences.</p>
+        <p>
+          Designed &amp; developed by{' '}
+          <a
+            href="https://github.com/aparnamaity"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="bg-gradient-to-r from-brand-violet to-brand-magenta bg-clip-text text-transparent font-semibold hover:opacity-90 transition-opacity"
+          >
+            Aparna Maity
+          </a>
+        </p>
       </div>
     </footer>
   );
