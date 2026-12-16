@@ -1,10 +1,14 @@
-const CACHE_NAME = 'evently-static-v1';
+const CACHE_NAME = 'evently-static-v2';
 const STATIC_ASSETS = [
   '/',
   '/manifest.webmanifest',
-  '/favicon.svg',
+  '/evently-gradient.png',
+  '/favicon-16x16.png',
+  '/favicon-32x32.png',
+  '/apple-touch-icon.png',
   '/icon-192.png',
   '/icon-512.png',
+  '/icon-512-maskable.png',
 ];
 
 self.addEventListener('install', (event) => {
