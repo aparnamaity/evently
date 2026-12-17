@@ -78,11 +78,31 @@ export async function adminLogin({ email, password }) {
   formBody.set('username', cleanEmail);
   formBody.set('password', password);
 
-  const data = await request('/auth/admin/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: formBody,
-  });
+  let data;
+  try {
+    data = await request('/auth/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formBody,
+    });
+  } catch (err) {
+    // Backwards-compatible fallback when backend hasn't deployed /auth/admin/login yet:
+    // authenticates against DB via /auth/login and strictly enforces admin role client + API side.
+    if (err?.status === 404) {
+      data = await request('/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: formBody,
+      });
+    } else {
+      throw err;
+    }
+  }
+
+  if (data?.user?.role !== 'admin') {
+    clearToken();
+    throw new Error('Administrator privileges are required to sign in to the Admin Portal.');
+  }
   if (data?.access_token) setToken(data.access_token);
   return data;
 }
