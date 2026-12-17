@@ -5,7 +5,6 @@ from models.user import User
 from security import hash_password
 
 WEAK_ADMIN_PASSWORDS = {
-    "admin1234",
     "admin123",
     "password",
     "password123",
