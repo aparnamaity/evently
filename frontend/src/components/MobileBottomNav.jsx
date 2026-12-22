@@ -6,7 +6,6 @@ import {
   LayoutDashboard,
   LogIn,
   LogOut,
-  ShieldCheck,
   Ticket,
   User,
   X,
@@ -18,10 +17,10 @@ import { useSound } from '../hooks/useSound';
  * MobileBottomNav
  * ---------------
  * Sticky bottom navigation bar on mobile (< md) with 44px+ touch targets:
- * Home, Explore, Tickets, Profile (opens role switcher & dashboard links sheet).
+ * Home, Explore, Tickets, Profile.
  */
 export default function MobileBottomNav() {
-  const { user, logout, switchRole, isMockMode } = useAuth();
+  const { user, logout } = useAuth();
   const { playClick } = useSound();
   const navigate = useNavigate();
   const [profileOpen, setProfileOpen] = useState(false);
@@ -30,14 +29,6 @@ export default function MobileBottomNav() {
     `flex-1 min-h-[52px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
       isActive ? 'text-brand-magenta' : 'text-slate-400 hover:text-slate-100'
     }`;
-
-  const handleRoleSwitch = async (role) => {
-    playClick();
-    await switchRole(role);
-    setProfileOpen(false);
-    if (role === 'organizer') navigate('/organizer');
-    else if (role === 'admin') navigate('/admin');
-  };
 
   return (
     <>
@@ -103,30 +94,6 @@ export default function MobileBottomNav() {
               </button>
             </div>
 
-            {isMockMode && (
-              <div className="space-y-2">
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  Switch Mock Role
-                </p>
-                <div className="grid grid-cols-3 gap-2">
-                  {['customer', 'organizer', 'admin'].map((r) => (
-                    <button
-                      key={r}
-                      type="button"
-                      onClick={() => handleRoleSwitch(r)}
-                      className={`min-h-[44px] rounded-xl text-xs font-semibold capitalize border transition-colors ${
-                        user?.role === r
-                          ? 'bg-brand-magenta text-white border-transparent'
-                          : 'bg-white/5 text-slate-200 border-white/10'
-                      }`}
-                    >
-                      {r}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
             <div className="space-y-2">
               {user?.role === 'organizer' && (
                 <Link
@@ -139,19 +106,6 @@ export default function MobileBottomNav() {
                 >
                   <LayoutDashboard className="w-4 h-4 text-brand-magenta" />
                   Organizer Dashboard
-                </Link>
-              )}
-              {user?.role === 'admin' && (
-                <Link
-                  to="/admin"
-                  onClick={() => {
-                    playClick();
-                    setProfileOpen(false);
-                  }}
-                  className="btn-secondary w-full justify-start"
-                >
-                  <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                  Admin Panel
                 </Link>
               )}
 
