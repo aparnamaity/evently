@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import * as authApi from '../api/auth';
 import { USE_MOCK } from '../api/client';
 import { getToken } from '../utils/tokenStorage';
@@ -6,6 +7,7 @@ import { getToken } from '../utils/tokenStorage';
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
+  const navigate = useNavigate();
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -35,6 +37,25 @@ export function AuthProvider({ children }) {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    const handleExpired = () => {
+      authApi.logout();
+      try {
+        window.sessionStorage.removeItem('evently_checkout_draft');
+        window.sessionStorage.removeItem('evently_pending_seat_selection');
+      } catch {
+        // Ignore storage errors
+      }
+      setUser(null);
+      navigate('/login', {
+        replace: true,
+        state: { reason: 'Session expired, please log in again.' },
+      });
+    };
+    window.addEventListener('evently:session-expired', handleExpired);
+    return () => window.removeEventListener('evently:session-expired', handleExpired);
+  }, [navigate]);
 
   const login = useCallback(async (credentials) => {
     const res = await authApi.login(credentials);
