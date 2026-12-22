@@ -68,13 +68,6 @@ export default function Navbar() {
             : 'bg-gradient-to-r from-[#090514]/95 via-[#101B3D]/90 to-[#100a24]/95 backdrop-blur-xl border-b border-white/10 shadow-glass'
         }`}
       >
-        <div
-          aria-label="Demo disclaimer"
-          className="pointer-events-none select-none absolute top-0.5 left-1/2 -translate-x-1/2 text-[10px] tracking-wide text-white/40 whitespace-nowrap"
-        >
-          Demo version. Sample data, no real payments.
-        </div>
-
         {wakingServer && (
           <div
             role="status"
