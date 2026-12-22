@@ -386,7 +386,7 @@ export default function CheckoutPage() {
                 <div>
                   <h1 className="font-display font-bold text-2xl text-white">Test / Demo Payment</h1>
                   <p className="text-sm text-slate-400 mt-1">
-                    No live payment gateway is configured — bookings are confirmed in demo mode with no real charge.
+                    Demo payment, no money is charged. Bookings confirm in demo mode with no real charge.
                   </p>
                 </div>
                 <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/20 border border-amber-400/40 text-amber-200 shrink-0">
