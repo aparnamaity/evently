@@ -13,6 +13,15 @@ export const API_BASE_URL =
   import.meta.env.VITE_API_URL?.trim().replace(/\/(?:docs|openapi\.json)\/?$|\/+$/i, '') ||
   'http://127.0.0.1:8000';
 
+export function resolveMediaUrl(url) {
+  const clean = (url || '').trim();
+  if (!clean) return '';
+  if (clean.startsWith('/events/media/')) {
+    return `${API_BASE_URL}${clean}`;
+  }
+  return clean;
+}
+
 // Default to mock mode only if VITE_USE_MOCK !== 'false' AND no VITE_API_URL was provided
 const rawUseMock = import.meta.env.VITE_USE_MOCK;
 export const USE_MOCK =

@@ -3,9 +3,26 @@
  * -------------
  * Event discovery, filtering, ticket types, interactive venue seats, and event CRUD.
  */
-import { request, USE_MOCK } from './client';
+import { request, resolveMediaUrl, USE_MOCK } from './client';
 import { mockDelay, mockStore } from '../mock/store';
 import { generateSeatLayout } from '../utils/seatLayout';
+
+export async function uploadEventImages(files) {
+  if (!files || files.length === 0) return [];
+  if (USE_MOCK) {
+    throw new Error('Image uploads require the FastAPI backend server (VITE_USE_MOCK=false).');
+  }
+  const formData = new FormData();
+  files.forEach((file) => formData.append('files', file));
+  const res = await request('/events/upload-images', {
+    method: 'POST',
+    body: formData,
+  });
+  return (res?.images || []).map((img) => ({
+    ...img,
+    resolved_url: resolveMediaUrl(img.url),
+  }));
+}
 
 export async function getEvents(filters = {}) {
   if (USE_MOCK) {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { resolveMediaUrl } from '../api/client';
 import {
   getCategoryFallbackPoster,
   getEventInitials,
@@ -24,7 +25,7 @@ export default function EventPoster({
   fit = 'cover',
 }) {
   const title = event?.title || 'Evently';
-  const primarySrc = (srcOverride || event?.poster_url || '').trim();
+  const primarySrc = resolveMediaUrl(srcOverride || event?.poster_url || '');
   const categoryFallback = getCategoryFallbackPoster(event?.category);
   const initialSrc = primarySrc || categoryFallback;
 

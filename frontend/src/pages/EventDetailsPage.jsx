@@ -10,11 +10,13 @@ import {
   Flame,
   MapPin,
   Minus,
+  Play,
   Plus,
   ShieldCheck,
   Ticket,
   User,
 } from 'lucide-react';
+import { resolveMediaUrl } from '../api/client';
 import { getEventById } from '../api/events';
 import { useJourney } from '../context/JourneyContext';
 import { useSound } from '../hooks/useSound';
@@ -121,11 +123,31 @@ export default function EventDetailsPage() {
   }
 
   const availability = getAvailabilityStatus(event.ticket_types);
-  const galleryImages =
-    event.gallery_urls && event.gallery_urls.length > 0
-      ? event.gallery_urls
-      : [event.poster_url].filter(Boolean);
-  const currentGallerySrc = galleryImages[activeSlide] || event.poster_url;
+  const rawGallery = [
+    ...(Array.isArray(event.gallery_urls) ? event.gallery_urls : []),
+    event.poster_url,
+  ].filter(Boolean);
+  const dedupedImages = [];
+  rawGallery.forEach((u) => {
+    if (!dedupedImages.includes(u)) dedupedImages.push(u);
+  });
+  // Pad to 3 gallery images when only 1-2 defaults exist so gallery shows 3 images + 1 demo video
+  for (const fallbackImg of ['/hero/hero.jpg', '/posters/soulful-melodies-live.jpg', '/posters/sufi-night-live.jpg']) {
+    if (dedupedImages.length >= 3) break;
+    if (!dedupedImages.includes(fallbackImg)) dedupedImages.push(fallbackImg);
+  }
+  const hasCustomUploaded = dedupedImages.some((u) => u.startsWith('/events/media/'));
+  const finalImages = hasCustomUploaded ? dedupedImages : dedupedImages.slice(0, 3);
+  const galleryItems = [
+    ...finalImages.map((src, idx) => ({ type: 'image', src, label: `Photo ${idx + 1}` })),
+    {
+      type: 'video',
+      src: '/media/demo-concert-preview.webm',
+      poster: resolveMediaUrl(finalImages[0] || '/hero/hero.jpg'),
+      label: 'Demo Preview',
+    },
+  ];
+  const currentSlide = galleryItems[activeSlide] || galleryItems[0];
   const upcomingDates = event.dates || [
     {
       label: `${formatEventDate(event.event_date)} · ${formatEventTime(event.event_date)}`,
@@ -157,18 +179,39 @@ export default function EventDetailsPage() {
         <div className="lg:col-span-7 space-y-6">
           <div className="space-y-3">
             <div className="relative rounded-3xl overflow-hidden aspect-[16/9] border border-white/15 shadow-glass bg-navy-950">
-              <EventPoster
-                event={event}
-                srcOverride={currentGallerySrc}
-                size="lg"
-                fit="showcase"
-                eager
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-surface-950/90 via-transparent to-transparent" />
-              <div className="absolute top-4 left-4 flex flex-wrap gap-2">
+              {currentSlide?.type === 'video' ? (
+                <video
+                  key={currentSlide.src}
+                  src={currentSlide.src}
+                  poster={currentSlide.poster}
+                  controls
+                  muted
+                  playsInline
+                  preload="metadata"
+                  aria-label={`${event.title} demo concert preview video`}
+                  className="w-full h-full object-cover bg-black"
+                />
+              ) : (
+                <EventPoster
+                  event={event}
+                  srcOverride={currentSlide?.src}
+                  size="lg"
+                  fit="showcase"
+                  eager
+                />
+              )}
+              {currentSlide?.type !== 'video' && (
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-surface-950/90 via-transparent to-transparent" />
+              )}
+              <div className="absolute top-4 left-4 flex flex-wrap gap-2 pointer-events-none">
                 <span className="px-3 py-1 rounded-full text-xs font-semibold bg-surface-950/80 backdrop-blur border border-white/15 text-white">
                   {event.category}
                 </span>
+                {currentSlide?.type === 'video' && (
+                  <span className="px-3 py-1 rounded-full text-xs font-semibold bg-brand-magenta/85 backdrop-blur border border-white/20 text-white">
+                    Demo Preview
+                  </span>
+                )}
                 {availability.isSoldOut ? (
                   <span className="px-3 py-1 rounded-full text-xs font-bold bg-rose-600 text-white">
                     Sold out
@@ -181,19 +224,19 @@ export default function EventDetailsPage() {
                 ) : null}
               </div>
 
-              {/* Gallery prev/next arrows when mock gallery_urls has multiple frames */}
-              {galleryImages.length > 1 && (
+              {/* Gallery prev/next arrows */}
+              {galleryItems.length > 1 && (
                 <>
                   <button
                     type="button"
                     onClick={() => {
                       playClick();
                       setActiveSlide(
-                        (prev) => (prev - 1 + galleryImages.length) % galleryImages.length
+                        (prev) => (prev - 1 + galleryItems.length) % galleryItems.length
                       );
                     }}
-                    aria-label="Previous gallery image"
-                    className="absolute left-3 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] rounded-full bg-black/55 hover:bg-black/80 border border-white/20 flex items-center justify-center text-white backdrop-blur-sm"
+                    aria-label="Previous gallery item"
+                    className="absolute left-3 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] rounded-full bg-black/55 hover:bg-black/80 border border-white/20 flex items-center justify-center text-white backdrop-blur-sm z-20"
                   >
                     <ChevronLeft className="w-5 h-5" />
                   </button>
@@ -201,10 +244,10 @@ export default function EventDetailsPage() {
                     type="button"
                     onClick={() => {
                       playClick();
-                      setActiveSlide((prev) => (prev + 1) % galleryImages.length);
+                      setActiveSlide((prev) => (prev + 1) % galleryItems.length);
                     }}
-                    aria-label="Next gallery image"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] rounded-full bg-black/55 hover:bg-black/80 border border-white/20 flex items-center justify-center text-white backdrop-blur-sm"
+                    aria-label="Next gallery item"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] rounded-full bg-black/55 hover:bg-black/80 border border-white/20 flex items-center justify-center text-white backdrop-blur-sm z-20"
                   >
                     <ChevronRight className="w-5 h-5" />
                   </button>
@@ -212,18 +255,22 @@ export default function EventDetailsPage() {
               )}
             </div>
 
-            {/* Small Gallery Thumbnail Carousel (optional gallery_urls in mock data) */}
-            {galleryImages.length > 1 && (
+            {/* Gallery Thumbnail Strip (3 images + 1 Demo Preview video) */}
+            {galleryItems.length > 1 && (
               <div className="flex items-center gap-3 overflow-x-auto no-scrollbar pb-1">
-                {galleryImages.map((imgUrl, idx) => (
+                {galleryItems.map((item, idx) => (
                   <button
-                    key={`${imgUrl}-${idx}`}
+                    key={`${item.type}-${item.src}-${idx}`}
                     type="button"
                     onClick={() => {
                       playClick();
                       setActiveSlide(idx);
                     }}
-                    aria-label={`View gallery photo ${idx + 1}`}
+                    aria-label={
+                      item.type === 'video'
+                        ? 'Play demo concert video preview'
+                        : `View gallery photo ${idx + 1}`
+                    }
                     className={`relative w-20 aspect-[16/9] rounded-xl overflow-hidden shrink-0 border-2 transition-all ${
                       activeSlide === idx
                         ? 'border-brand-magenta shadow-glow-magenta scale-[1.02]'
@@ -232,10 +279,20 @@ export default function EventDetailsPage() {
                   >
                     <EventPoster
                       event={event}
-                      srcOverride={imgUrl}
+                      srcOverride={item.type === 'video' ? finalImages[0] : item.src}
                       size="sm"
-                      alt={`${event.title} gallery view ${idx + 1}`}
+                      alt={item.type === 'video' ? 'Demo concert preview video' : `${event.title} gallery view ${idx + 1}`}
                     />
+                    {item.type === 'video' && (
+                      <div className="absolute inset-0 bg-black/45 flex flex-col items-center justify-center gap-0.5">
+                        <span className="w-6 h-6 rounded-full bg-brand-magenta text-white flex items-center justify-center shadow">
+                          <Play className="w-3 h-3 fill-current ml-0.5" />
+                        </span>
+                        <span className="text-[9px] font-bold uppercase tracking-wider text-white">
+                          Demo
+                        </span>
+                      </div>
+                    )}
                   </button>
                 ))}
               </div>
