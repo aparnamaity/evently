@@ -8,9 +8,8 @@ import { EventlyMark } from '../components/EventlyLogo';
 import PasswordInput from '../components/PasswordInput';
 
 const DEMO_ROLES = [
-  { role: 'customer', label: 'Customer' },
-  { role: 'organizer', label: 'Organizer' },
-  { role: 'admin', label: 'Admin' },
+  { role: 'customer', label: 'Try as customer', email: 'ananya@evently.in' },
+  { role: 'organizer', label: 'Try as organizer', email: 'org@demo.com' },
 ];
 
 export default function LoginPage() {
@@ -160,35 +159,30 @@ export default function LoginPage() {
         {showDemoButtons && (
           <div className="pt-4 border-t border-white/10 space-y-2.5">
             <p className="text-xs text-center text-slate-400">
-              Development Demo Access — Instant sign-in as:
+              Ready-made Demo Accounts — shared sandbox sign-in:
             </p>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               {DEMO_ROLES.map((item) => (
                 <button
                   key={item.role}
                   type="button"
                   disabled={submitting}
                   onClick={() => handleQuickDemo(item.role)}
-                  className="min-h-[40px] rounded-xl bg-white/5 hover:bg-brand-violet/25 border border-white/10 text-xs font-semibold text-white transition-colors"
+                  className="min-h-[44px] px-3 py-2 rounded-xl bg-white/5 hover:bg-brand-violet/25 border border-white/10 text-xs font-semibold text-white transition-colors flex flex-col items-center justify-center"
                 >
-                  {item.label}
+                  <span>{item.label}</span>
+                  <span className="text-[10px] font-normal text-slate-400">{item.email}</span>
                 </button>
               ))}
             </div>
           </div>
         )}
 
-        <div className="text-center text-xs text-slate-400 space-y-1.5">
+        <div className="text-center text-xs text-slate-400">
           <p>
             New to Evently?{' '}
             <Link to="/signup" onClick={playClick} className="text-brand-fuchsia font-semibold hover:underline">
               Create an account
-            </Link>
-          </p>
-          <p>
-            Platform administrator?{' '}
-            <Link to="/admin/login" onClick={playClick} className="text-emerald-300 font-semibold hover:underline">
-              Admin Portal Sign in
             </Link>
           </p>
         </div>
