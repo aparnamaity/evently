@@ -23,8 +23,8 @@ def _future(days: int, hour: int = 19, minute: int = 30) -> datetime:
 
 SAMPLE_EVENTS = [
     {
-        "title": "Arijit Singh: Soulful Melodies Live (Demo Concert)",
-        "artist": "Inspired by Arijit Singh · Sample Orchestral Tribute",
+        "title": "Aarav Sen: Indie Nights (Demo Concert)",
+        "artist": "Aarav Sen & The Indie Collective · Sample Live Showcase",
         "category": "Concerts",
         "city": "Kolkata",
         "venue": "Salt Lake Stadium Arena",
@@ -32,9 +32,9 @@ SAMPLE_EVENTS = [
         "hour": 19,
         "minute": 30,
         "description": (
-            "Sample demo concert experience inspired by Arijit Singh's iconic live symphonies — "
-            "grand string arrangements, acoustic ballads, and thousands of voices singing under the night sky. "
-            "(Demo listing for platform preview; not an official tour affiliation.)"
+            "Sample demo concert experience featuring soulful indie-folk melodies, "
+            "warm acoustic brass arrangements, and glowing stadium choruses under the night sky. "
+            "(Demo listing for platform preview.)"
         ),
         "poster_url": "/posters/soulful-melodies-live.jpg",
         "gallery_urls": [
@@ -624,8 +624,9 @@ def seed_database(reset: bool = False, seed_sample_bookings: bool = True):
         existing_events = db.query(Event).all()
         existing_by_title = {e.title.lower(): e for e in existing_events}
 
-        # Upgrade any legacy seeded events that had missing poster_url or past dates
+        # Upgrade any legacy seeded events that had missing poster_url, old artist name, or past dates
         legacy_title_map = {
+            "arijit singh: soulful melodies live (demo concert)": SAMPLE_EVENTS[0],
             "sufi night live": SAMPLE_EVENTS[0],
             "laugh riot": SAMPLE_EVENTS[1],
             "winter music fest": SAMPLE_EVENTS[2],

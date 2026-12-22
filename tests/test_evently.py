@@ -407,6 +407,86 @@ class EventlyBackendIntegrationTests(unittest.TestCase):
                 break
         self.assertTrue(hit_429, "Expected HTTP 429 when exceeding AI suggestion rate limit")
 
+    def test_06_organizer_image_upload_validation_and_persistence(self):
+        _, res_o = self._req(
+            "POST",
+            "/auth/login",
+            form={"username": "org@evently.test", "password": "OrgPassword123"},
+        )
+        org_token = res_o["access_token"]
+
+        def _upload(files):
+            boundary = "----EventlyBoundary987654"
+            body = bytearray()
+            for fname, ctype, raw_bytes in files:
+                body.extend(f"--{boundary}\r\n".encode())
+                body.extend(
+                    f'Content-Disposition: form-data; name="files"; filename="{fname}"\r\n'.encode()
+                )
+                body.extend(f"Content-Type: {ctype}\r\n\r\n".encode())
+                body.extend(raw_bytes)
+                body.extend(b"\r\n")
+            body.extend(f"--{boundary}--\r\n".encode())
+            req = urllib.request.Request(
+                f"{self.base_url}/events/upload-images",
+                data=bytes(body),
+                headers={
+                    "Authorization": f"Bearer {org_token}",
+                    "Content-Type": f"multipart/form-data; boundary={boundary}",
+                },
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=5) as r:
+                    return r.status, json.loads(r.read().decode("utf-8"))
+            except urllib.error.HTTPError as err:
+                raw = err.read().decode("utf-8")
+                err.close()
+                return err.code, json.loads(raw)
+
+        # Reject invalid non-image extension / signature
+        st_bad, _ = _upload([("malware.txt", "text/plain", b"not an image")])
+        self.assertEqual(st_bad, 400)
+
+        # Upload 1 valid PNG poster + 1 valid JPEG gallery image
+        tiny_png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15c4"
+        tiny_jpg = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xff\xd9"
+        st_up, up_res = _upload([
+            ("poster.png", "image/png", tiny_png),
+            ("stage.jpg", "image/jpeg", tiny_jpg),
+        ])
+        self.assertEqual(st_up, 200)
+        imgs = up_res["images"]
+        self.assertEqual(len(imgs), 2)
+        self.assertTrue(imgs[0]["url"].startswith("/events/media/"))
+
+        # Verify uploaded bytes serve cleanly via GET /events/media/{id}
+        with urllib.request.urlopen(f"{self.base_url}{imgs[0]['url']}", timeout=5) as r_img:
+            self.assertEqual(r_img.status, 200)
+            self.assertEqual(r_img.read(), tiny_png)
+
+        # Create event referencing uploaded poster & gallery URLs and verify persistence
+        st_ev, created = self._req(
+            "POST",
+            "/events",
+            token=org_token,
+            body={
+                "title": "Uploaded Photos Showcase",
+                "artist": "Studio Band",
+                "category": "Concerts",
+                "city": "Mumbai",
+                "venue": "Mehboob Studio",
+                "event_date": (datetime.now() + timedelta(days=20)).isoformat(),
+                "description": "Event with persistent uploaded poster and gallery images.",
+                "poster_url": imgs[0]["url"],
+                "gallery_urls": [imgs[0]["url"], imgs[1]["url"]],
+                "ticket_types": [{"name": "General", "price": 799, "total_quantity": 30}],
+            },
+        )
+        self.assertEqual(st_ev, 201)
+        self.assertEqual(created["poster_url"], imgs[0]["url"])
+        self.assertEqual(created["gallery_urls"], [imgs[0]["url"], imgs[1]["url"]])
+
 
 class EventlyAutoSeedAndPersistenceTests(unittest.TestCase):
     def test_05_sample_events_auto_seed_with_admin_env_and_restart_persistence(self):
@@ -469,6 +549,7 @@ class EventlyAutoSeedAndPersistenceTests(unittest.TestCase):
             # Even though ADMIN_EMAIL provisioned a user first, sample events MUST still seed
             _, evs1 = _http(base1, "GET", "/events")
             self.assertGreaterEqual(len(evs1), 15)
+            self.assertTrue(any(e["title"] == "Aarav Sen: Indie Nights (Demo Concert)" for e in evs1))
             initial_event_count = len(evs1)
 
             # Public /auth/demo-login blocks admin role by default; /auth/admin/login works with env admin
