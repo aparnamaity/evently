@@ -14,8 +14,10 @@ services:
       - key: SECRET_KEY
         generateValue: true
       - key: ACCESS_TOKEN_EXPIRE_MINUTES
-        value: "120"
+        value: "480"
       - key: ENABLE_DEMO_AUTH
+        value: "true"
+      - key: AUTO_APPROVE_EVENTS
         value: "true"
       - key: AUTO_SEED_IF_EMPTY
         value: "true"
