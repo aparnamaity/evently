@@ -549,7 +549,7 @@ class EventlyAutoSeedAndPersistenceTests(unittest.TestCase):
             # Even though ADMIN_EMAIL provisioned a user first, sample events MUST still seed
             _, evs1 = _http(base1, "GET", "/events")
             self.assertGreaterEqual(len(evs1), 15)
-            self.assertTrue(any(e["title"] == "Aarav Sen: Indie Nights (Demo Concert)" for e in evs1))
+            self.assertTrue(any(e["title"] == "Arijit Singh: Soulful Melodies Live (Demo Concert)" for e in evs1))
             initial_event_count = len(evs1)
 
             # Public /auth/demo-login blocks admin role by default; /auth/admin/login works with env admin
@@ -635,7 +635,7 @@ class EventlyAutoSeedAndPersistenceTests(unittest.TestCase):
                     "event_id": sample_ev["id"],
                     "items": [{"ticket_type_id": tt_id, "quantity": 2}],
                     "attendee_name": "Persist Customer",
-                    "attendee_email": "ananya@evently.in",
+                    "attendee_email": "aparna@evently.com",
                 },
             )
             self.assertEqual(bk["quantity"], 2)
@@ -676,6 +676,92 @@ class EventlyAutoSeedAndPersistenceTests(unittest.TestCase):
                     if p.stdout:
                         p.stdout.close()
             for f in glob.glob("test_persist_evently.db*"):
+                try:
+                    os.remove(f)
+                except Exception:
+                    pass
+
+    def test_07_env_admin_syncs_rotated_password_and_short_password(self):
+        sync_db = os.path.abspath("test_admin_sync_evently.db").replace("\\", "/")
+        for p in glob.glob("test_admin_sync_evently.db*"):
+            os.remove(p)
+
+        def _boot_with_admin(email: str, password: str):
+            port = _free_port()
+            env = os.environ.copy()
+            env["DATABASE_URL"] = f"sqlite:///{sync_db}"
+            env["ENV"] = "production"
+            env["AUTO_SEED_IF_EMPTY"] = "false"
+            env["SECRET_KEY"] = "admin-sync-test-secret-2026"
+            env["ADMIN_EMAIL"] = email
+            env["ADMIN_PASSWORD"] = password
+            proc = subprocess.Popen(
+                [sys.executable, "-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", str(port)],
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+            )
+            base = f"http://127.0.0.1:{port}"
+            for _ in range(40):
+                try:
+                    with urllib.request.urlopen(f"{base}/health", timeout=2) as r:
+                        if r.status == 200:
+                            return proc, base
+                except Exception:
+                    time.sleep(0.25)
+            proc.terminate()
+            out, _ = proc.communicate(timeout=5)
+            raise RuntimeError(f"Admin sync server failed to start:\n{out}")
+
+        p1 = p2 = None
+        try:
+            # First boot with an 8-character password (previously blocked by 10-char rule)
+            p1, b1 = _boot_with_admin("render-admin@evently.test", "Pass1234")
+            data = urllib.parse.urlencode(
+                {"username": "render-admin@evently.test", "password": "Pass1234"}
+            ).encode("utf-8")
+            req1 = urllib.request.Request(
+                f"{b1}/auth/admin/login",
+                data=data,
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req1, timeout=5) as resp1:
+                self.assertEqual(resp1.status, 200)
+                self.assertEqual(json.loads(resp1.read().decode("utf-8"))["user"]["role"], "admin")
+
+            p1.terminate()
+            p1.wait(timeout=5)
+            if p1.stdout:
+                p1.stdout.close()
+            p1 = None
+
+            # Rotate ADMIN_PASSWORD in environment and reboot against the same DB
+            p2, b2 = _boot_with_admin("render-admin@evently.test", "RotatedAdmin99")
+            data2 = urllib.parse.urlencode(
+                {"username": "render-admin@evently.test", "password": "RotatedAdmin99"}
+            ).encode("utf-8")
+            req2 = urllib.request.Request(
+                f"{b2}/auth/admin/login",
+                data=data2,
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req2, timeout=5) as resp2:
+                self.assertEqual(resp2.status, 200)
+                self.assertEqual(json.loads(resp2.read().decode("utf-8"))["user"]["role"], "admin")
+        finally:
+            for p in (p1, p2):
+                if p:
+                    p.terminate()
+                    try:
+                        p.wait(timeout=5)
+                    except Exception:
+                        p.kill()
+                    if p.stdout:
+                        p.stdout.close()
+            for f in glob.glob("test_admin_sync_evently.db*"):
                 try:
                     os.remove(f)
                 except Exception:
