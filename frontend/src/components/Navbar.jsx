@@ -2,33 +2,34 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
+  Loader2,
   LogIn,
   LogOut,
   Menu,
-  ShieldCheck,
   Ticket,
   UserCheck,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
+import { subscribeServerWake } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useSound } from '../hooks/useSound';
 import EventlyLogo from './EventlyLogo';
 import { JourneyBreadcrumb, ScrollProgressLine } from './JourneyBar';
 
-const ROLES = ['customer', 'organizer', 'admin'];
-
 export default function Navbar() {
-  const { user, logout, switchRole, isMockMode } = useAuth();
+  const { user, logout } = useAuth();
   const { muted, toggleMute, playClick } = useSound();
   const navigate = useNavigate();
   const location = useLocation();
   const isHome = location.pathname === '/';
 
-  const [switching, setSwitching] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [wakingServer, setWakingServer] = useState(false);
+
+  useEffect(() => subscribeServerWake(setWakingServer), []);
 
   // Track scroll position so the Home navbar starts transparent over the hero and turns solid on scroll
   useEffect(() => {
@@ -45,19 +46,6 @@ export default function Navbar() {
     setMobileMenuOpen(false);
   }, [location.pathname]);
 
-  const handleRoleChange = async (role) => {
-    playClick();
-    setSwitching(true);
-    try {
-      await switchRole(role);
-      setMobileMenuOpen(false);
-      if (role === 'organizer') navigate('/organizer');
-      else if (role === 'admin') navigate('/admin');
-    } finally {
-      setSwitching(false);
-    }
-  };
-
   const isTransparent = isHome && !scrolled && !mobileMenuOpen;
 
   const navLinkClass = ({ isActive }) =>
@@ -71,6 +59,15 @@ export default function Navbar() {
 
   return (
     <header className={isHome ? 'fixed top-0 left-0 right-0 z-40' : 'sticky top-0 z-40'}>
+      <div className="bg-[#101B3D]/95 border-b border-white/10 px-3 py-1 text-center text-[11px] text-slate-200 flex flex-wrap items-center justify-center gap-3">
+        <span>Demo version. Sample data, no real payments.</span>
+        {wakingServer && (
+          <span className="inline-flex items-center gap-1.5 text-amber-200 font-medium">
+            <Loader2 className="w-3 h-3 animate-spin" />
+            Waking up the server, please wait...
+          </span>
+        )}
+      </div>
       <ScrollProgressLine />
 
       <div
@@ -108,45 +105,10 @@ export default function Navbar() {
                 Organizer
               </NavLink>
             )}
-            {user?.role === 'admin' && (
-              <NavLink to="/admin" onClick={playClick} className={navLinkClass}>
-                <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                Admin
-              </NavLink>
-            )}
           </nav>
 
-          {/* Right Controls: Mock Role Switcher + Sound Toggle + Profile/Auth + Mobile Menu */}
+          {/* Right Controls: Sound Toggle + Profile/Auth + Mobile Menu */}
           <div className="flex items-center gap-2">
-            {isMockMode && (
-              <div
-                className="hidden lg:flex items-center gap-1 p-1 rounded-xl bg-white/10 border border-white/15 backdrop-blur-md"
-                role="group"
-                aria-label="Mock role switcher"
-              >
-                <span className="text-[11px] uppercase tracking-wider text-slate-300 px-2">
-                  Role:
-                </span>
-                {ROLES.map((r) => {
-                  const active = user?.role === r;
-                  return (
-                    <button
-                      key={r}
-                      type="button"
-                      disabled={switching}
-                      onClick={() => handleRoleChange(r)}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold capitalize transition-colors ${
-                        active
-                          ? 'bg-brand-magenta text-white shadow'
-                          : 'text-slate-200 hover:text-white hover:bg-white/10'
-                      }`}
-                    >
-                      {r}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
 
             {/* Sound Mute / Unmute */}
             <button
@@ -252,40 +214,7 @@ export default function Navbar() {
                   <LayoutDashboard className="w-4 h-4 text-brand-magenta" /> Organizer
                 </Link>
               )}
-              {user?.role === 'admin' && (
-                <Link
-                  to="/admin"
-                  onClick={playClick}
-                  className="min-h-[44px] px-3 rounded-xl bg-white/5 text-sm font-medium text-white flex items-center gap-1.5"
-                >
-                  <ShieldCheck className="w-4 h-4 text-emerald-400" /> Admin
-                </Link>
-              )}
             </div>
-
-            {isMockMode && (
-              <div className="space-y-1.5 pt-1">
-                <span className="text-[11px] uppercase tracking-wider text-slate-400 block">
-                  Switch Role
-                </span>
-                <div className="grid grid-cols-3 gap-2">
-                  {ROLES.map((r) => (
-                    <button
-                      key={r}
-                      type="button"
-                      onClick={() => handleRoleChange(r)}
-                      className={`min-h-[40px] rounded-xl text-xs font-semibold capitalize border ${
-                        user?.role === r
-                          ? 'bg-brand-magenta text-white border-transparent'
-                          : 'bg-white/5 text-slate-200 border-white/10'
-                      }`}
-                    >
-                      {r}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
         )}
       </div>
