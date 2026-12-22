@@ -1,16 +1,28 @@
 import json
 import os
+import secrets
 from datetime import date, datetime, time, timezone
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 from database import get_db
 from deps import get_current_user, get_optional_user, require_role
 from models.event import Event, TicketType
+from models.uploaded_image import UploadedImage
 from services import event_service, seat_service
 from services.db_init import default_gallery_for_event, default_poster_for_category
 import schemas
+
+ALLOWED_IMAGE_TYPES = {
+    "image/jpeg": ".jpg",
+    "image/jpg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+}
+ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+MAX_UPLOAD_BYTES = 2 * 1024 * 1024  # 2 MB per image
+MAX_UPLOAD_FILES = 6  # Up to 1 primary poster + 5 gallery images per request
 
 router = APIRouter(prefix="/events", tags=["Events"])
 
@@ -63,6 +75,79 @@ def list_events(
         query = query.filter(Event.event_date <= datetime.combine(date_to, time.max))
 
     return query.order_by(Event.event_date).all()
+
+
+def _detect_image_content_type(raw: bytes, declared_ct: str, filename: str) -> str:
+    ext = os.path.splitext(filename or "")[1].lower()
+    if ext and ext not in ALLOWED_IMAGE_EXTENSIONS:
+        raise HTTPException(400, "Unsupported image extension. Allowed: JPG, JPEG, PNG, WEBP.")
+    if raw.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return "image/webp"
+    clean_ct = (declared_ct or "").split(";")[0].strip().lower()
+    if clean_ct in ALLOWED_IMAGE_TYPES:
+        return "image/jpeg" if clean_ct == "image/jpg" else clean_ct
+    raise HTTPException(400, "Invalid image file. Only JPG, JPEG, PNG, and WEBP images are allowed.")
+
+
+@router.post("/upload-images")
+async def upload_event_images(
+    files: List[UploadFile] = File(...),
+    db: Session = Depends(get_db),
+    user=Depends(require_role("organizer")),
+):
+    if not files:
+        raise HTTPException(400, "Please attach at least one image file.")
+    if len(files) > MAX_UPLOAD_FILES:
+        raise HTTPException(400, f"You can upload at most {MAX_UPLOAD_FILES} images per request.")
+
+    saved = []
+    for f in files:
+        raw = await f.read()
+        if not raw:
+            raise HTTPException(400, f'Uploaded file "{f.filename}" is empty.')
+        if len(raw) > MAX_UPLOAD_BYTES:
+            raise HTTPException(
+                400,
+                f'Image "{f.filename}" exceeds the 2 MB size limit.',
+            )
+        content_type = _detect_image_content_type(raw, f.content_type or "", f.filename or "")
+        ext = ALLOWED_IMAGE_TYPES.get(content_type, ".jpg")
+        img_id = f"{secrets.token_hex(12)}{ext}"
+        row = UploadedImage(
+            id=img_id,
+            filename=(f.filename or f"event{ext}")[:120],
+            content_type=content_type,
+            data=raw,
+            uploaded_by_id=user.id,
+        )
+        db.add(row)
+        saved.append(
+            {
+                "id": img_id,
+                "filename": row.filename,
+                "content_type": content_type,
+                "url": f"/events/media/{img_id}",
+            }
+        )
+
+    db.commit()
+    return {"images": saved}
+
+
+@router.get("/media/{image_id}")
+def get_uploaded_event_image(image_id: str, db: Session = Depends(get_db)):
+    row = db.get(UploadedImage, image_id)
+    if not row:
+        raise HTTPException(404, "Image not found")
+    return Response(
+        content=row.data,
+        media_type=row.content_type,
+        headers={"Cache-Control": "public, max-age=31536000, immutable"},
+    )
 
 
 def _can_view_unapproved(event: Event, user) -> bool:

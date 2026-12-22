@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from database import Base, Sessionlocal, engine, get_db
-from models import booking, event, seat, tickets, user  # noqa: F401
+from models import booking, event, seat, tickets, uploaded_image, user  # noqa: F401
 from models.event import Event
 from models.user import User
 from routes import admin, auth, bookings, events, organizer
