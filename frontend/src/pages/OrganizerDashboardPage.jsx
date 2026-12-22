@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Edit3,
   ExternalLink,
+  ImagePlus,
   IndianRupee,
   LayoutGrid,
   Plus,
@@ -14,11 +15,12 @@ import {
   Search,
   Ticket,
   Trash2,
+  Upload,
   Users,
   X,
   XCircle,
 } from 'lucide-react';
-import { createEvent, deleteEvent, updateEvent } from '../api/events';
+import { createEvent, deleteEvent, updateEvent, uploadEventImages } from '../api/events';
 import { getOrganizerDashboard, verifyTicketCode } from '../api/organizer';
 import { CATEGORIES, CITIES } from '../mock/data';
 import { useJourney } from '../context/JourneyContext';
@@ -90,6 +92,10 @@ export default function OrganizerDashboardPage() {
     poster_url: '/posters/sufi-night-live.jpg',
   });
   const [ticketTypes, setTicketTypes] = useState(DEFAULT_TICKET_TYPES);
+  const [uploadedPoster, setUploadedPoster] = useState(null);
+  const [uploadedGallery, setUploadedGallery] = useState([]);
+  const [uploadingPhotos, setUploadingPhotos] = useState(false);
+  const [uploadError, setUploadError] = useState('');
   const [creating, setCreating] = useState(false);
   const [createMessage, setCreateMessage] = useState('');
   const [createIsError, setCreateIsError] = useState(false);
@@ -160,15 +166,99 @@ export default function OrganizerDashboardPage() {
     );
   };
 
+  const validateSelectedFiles = (fileList) => {
+    const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+    const maxBytes = 2 * 1024 * 1024;
+    const valid = [];
+    for (const f of fileList) {
+      const ext = f.name.split('.').pop()?.toLowerCase();
+      if (!allowed.includes(f.type) && !['jpg', 'jpeg', 'png', 'webp'].includes(ext)) {
+        throw new Error(`"${f.name}" is not a supported image. Use JPG, JPEG, PNG, or WEBP.`);
+      }
+      if (f.size > maxBytes) {
+        throw new Error(`"${f.name}" exceeds the 2 MB file size limit.`);
+      }
+      valid.push(f);
+    }
+    return valid;
+  };
+
+  const handlePrimaryPosterUpload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadError('');
+    try {
+      const [valid] = validateSelectedFiles([file]);
+      setUploadingPhotos(true);
+      const saved = await uploadEventImages([valid]);
+      if (saved[0]) {
+        setUploadedPoster(saved[0]);
+        setForm((prev) => ({ ...prev, poster_url: saved[0].url }));
+      }
+    } catch (err) {
+      playError();
+      setUploadError(err.message || 'Could not upload primary poster.');
+    } finally {
+      setUploadingPhotos(false);
+    }
+  };
+
+  const handleGalleryPhotosUpload = async (e) => {
+    const rawFiles = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (rawFiles.length === 0) return;
+    setUploadError('');
+    const remainingSlots = Math.max(0, 5 - uploadedGallery.length);
+    if (remainingSlots === 0) {
+      setUploadError('You can attach at most 5 gallery photos per event.');
+      return;
+    }
+    const chosen = rawFiles.slice(0, remainingSlots);
+    try {
+      const valid = validateSelectedFiles(chosen);
+      setUploadingPhotos(true);
+      const saved = await uploadEventImages(valid);
+      setUploadedGallery((prev) => [...prev, ...saved].slice(0, 5));
+      if (rawFiles.length > remainingSlots) {
+        setUploadError('Only the first 5 gallery photos were attached (limit: 5).');
+      }
+    } catch (err) {
+      playError();
+      setUploadError(err.message || 'Could not upload gallery photos.');
+    } finally {
+      setUploadingPhotos(false);
+    }
+  };
+
+  const handleRemoveUploadedPoster = () => {
+    playClick();
+    setUploadedPoster(null);
+    setForm((prev) => ({
+      ...prev,
+      poster_url: getCategoryFallbackPoster(prev.category),
+    }));
+  };
+
+  const handleRemoveGalleryPhoto = (idx) => {
+    playClick();
+    setUploadedGallery((prev) => prev.filter((_, i) => i !== idx));
+  };
+
   const handleCreateEvent = async (e) => {
     e.preventDefault();
     setCreating(true);
     setCreateMessage('');
     setCreateIsError(false);
     try {
+      const finalPosterUrl = form.poster_url.trim() || getCategoryFallbackPoster(form.category);
+      const extraGallery = uploadedGallery.map((g) => g.url);
       const created = await createEvent({
         ...form,
-        poster_url: form.poster_url.trim() || getCategoryFallbackPoster(form.category),
+        poster_url: finalPosterUrl,
+        ...(extraGallery.length > 0
+          ? { gallery_urls: [finalPosterUrl, ...extraGallery] }
+          : {}),
         event_date: new Date(form.event_date).toISOString(),
         ticket_types: ticketTypes.map((t) => ({
           name: t.name.trim() || 'Standard',
@@ -192,6 +282,9 @@ export default function OrganizerDashboardPage() {
         description: '',
         poster_url: '/posters/sufi-night-live.jpg',
       });
+      setUploadedPoster(null);
+      setUploadedGallery([]);
+      setUploadError('');
       setTicketTypes(DEFAULT_TICKET_TYPES);
       await loadDashboard();
     } catch (err) {
@@ -964,11 +1057,124 @@ export default function OrganizerDashboardPage() {
                   id="ev-poster-url"
                   type="text"
                   value={form.poster_url}
-                  onChange={(e) => setForm({ ...form, poster_url: e.target.value })}
+                  onChange={(e) => {
+                    setUploadedPoster(null);
+                    setForm({ ...form, poster_url: e.target.value });
+                  }}
                   placeholder="/posters/sufi-night-live.jpg"
                   className="input-field text-sm"
                 />
               </div>
+            </div>
+
+            {/* Upload Your Event Photos (Primary Poster + up to 5 Gallery Photos) */}
+            <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                    <ImagePlus className="w-4 h-4 text-brand-magenta" />
+                    Upload Your Event Photos
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    Upload JPG, JPEG, PNG, or WEBP images (max 2 MB each). Works alongside or instead of a Poster URL.
+                  </p>
+                </div>
+                {uploadingPhotos && (
+                  <span className="text-xs text-brand-fuchsia font-medium">Uploading...</span>
+                )}
+              </div>
+
+              {uploadError && (
+                <p role="alert" className="text-xs text-rose-300">
+                  {uploadError}
+                </p>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="p-3 rounded-xl bg-surface-950/60 border border-white/10 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-200">
+                      Primary Event Poster
+                    </span>
+                    {uploadedPoster && (
+                      <button
+                        type="button"
+                        onClick={handleRemoveUploadedPoster}
+                        className="text-[11px] text-rose-300 hover:underline"
+                      >
+                        Remove upload
+                      </button>
+                    )}
+                  </div>
+                  <label className="btn-secondary !min-h-[38px] text-xs cursor-pointer w-full">
+                    <Upload className="w-3.5 h-3.5" />
+                    {uploadedPoster ? 'Replace Poster File' : 'Upload Poster Image'}
+                    <input
+                      type="file"
+                      accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                      onChange={handlePrimaryPosterUpload}
+                      disabled={uploadingPhotos}
+                      className="sr-only"
+                    />
+                  </label>
+                  {uploadedPoster && (
+                    <p className="text-[11px] text-emerald-300 truncate">
+                      Uploaded: {uploadedPoster.filename}
+                    </p>
+                  )}
+                </div>
+
+                <div className="p-3 rounded-xl bg-surface-950/60 border border-white/10 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-200">
+                      Event Gallery Photos ({uploadedGallery.length}/5)
+                    </span>
+                  </div>
+                  <label
+                    className={`btn-secondary !min-h-[38px] text-xs w-full ${
+                      uploadedGallery.length >= 5
+                        ? 'opacity-50 cursor-not-allowed'
+                        : 'cursor-pointer'
+                    }`}
+                  >
+                    <ImagePlus className="w-3.5 h-3.5 text-brand-violet" />
+                    Add Gallery Photos
+                    <input
+                      type="file"
+                      multiple
+                      accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                      onChange={handleGalleryPhotosUpload}
+                      disabled={uploadingPhotos || uploadedGallery.length >= 5}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {uploadedGallery.length > 0 && (
+                <div className="flex flex-wrap gap-2.5 pt-1">
+                  {uploadedGallery.map((img, idx) => (
+                    <div
+                      key={img.id || idx}
+                      className="relative w-20 aspect-[16/9] rounded-xl overflow-hidden border border-white/15 bg-navy-950 group"
+                    >
+                      <EventPoster
+                        event={{ title: form.title || 'Gallery photo', category: form.category }}
+                        srcOverride={img.resolved_url || img.url}
+                        size="sm"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveGalleryPhoto(idx)}
+                        aria-label={`Remove gallery image ${idx + 1}`}
+                        className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/75 hover:bg-rose-600 text-white flex items-center justify-center transition-colors"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div>
