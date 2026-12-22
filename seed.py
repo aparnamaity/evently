@@ -28,7 +28,7 @@ SAMPLE_EVENTS = [
         "category": "Concerts",
         "city": "Kolkata",
         "venue": "Salt Lake Stadium Arena",
-        "days_ahead": 7,
+        "days_ahead": 10,
         "hour": 19,
         "minute": 30,
         "description": (
@@ -567,7 +567,7 @@ SAMPLE_EVENTS = [
 ]
 
 
-def seed_database(reset: bool = False):
+def seed_database(reset: bool = False, seed_sample_bookings: bool = True):
     Base.metadata.create_all(bind=engine)
     ensure_sqlite_columns()
     db = Sessionlocal()
@@ -602,21 +602,12 @@ def seed_database(reset: bool = False):
         customer = ensure_user("Ananya Verma", "ananya@evently.in", os.getenv("DEMO_CUSTOMER_PASSWORD", "demo1234"), "customer")
         other_customer = ensure_user("Siddharth Rao", "siddharth@evently.in", os.getenv("DEMO_CUSTOMER_PASSWORD", "demo1234"), "customer")
 
-        # Provision administrator securely via env vars (ADMIN_EMAIL + ADMIN_PASSWORD);
-        # when demo auth is enabled or running locally in development, ensure a demo admin record exists.
+        # Provision administrator only via explicit environment variables (ADMIN_EMAIL + ADMIN_PASSWORD);
+        # keep admin out of default public demo seeding.
         try:
             ensure_env_admin(db)
         except ValueError:
             pass
-        allow_demo_admin = (
-            os.getenv("ENV", "development").strip().lower() != "production"
-            or os.getenv("ENABLE_DEMO_AUTH", "false").strip().lower() == "true"
-        )
-        if allow_demo_admin:
-            existing_admin = db.query(User).filter(User.role == "admin").first()
-            if not existing_admin:
-                dev_admin_pw = os.getenv("DEMO_ADMIN_PASSWORD") or secrets.token_urlsafe(16)
-                ensure_user("Platform Admin", "admin@demo.com", dev_admin_pw, "admin")
         db.commit()
 
         # Remove leftover invalid test event ("https://posterurl") if present and unbooked
@@ -700,7 +691,7 @@ def seed_database(reset: bool = False):
             seat_service.generate_venue_layout_for_event(db, ev, pre_block_seats=True)
 
         # Create realistic sample bookings if no bookings exist yet so seats show booked/held states & My Tickets works
-        if db.query(Booking).count() == 0:
+        if seed_sample_bookings and db.query(Booking).count() == 0:
             sufi_ev = db.query(Event).filter(Event.title == "Sufi Night Live: Echoes of Maati").first()
             comedy_ev = db.query(Event).filter(Event.title == "Laugh Riot: Chai, Chaos & Punchlines").first()
 
