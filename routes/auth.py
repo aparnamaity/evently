@@ -11,7 +11,7 @@ import schemas
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
 DEMO_ROLE_EMAILS = {
-    "customer": "ananya@evently.in",
+    "customer": "aparna@evently.com",
     "organizer": "org@demo.com",
     "admin": "admin@demo.com",
 }

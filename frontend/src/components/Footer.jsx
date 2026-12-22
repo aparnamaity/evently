@@ -82,7 +82,6 @@ export default function Footer() {
 
       <div className="border-t border-white/5 px-4 py-4 text-center text-xs text-slate-500 space-y-1">
         <p>© 2026 Evently India. Built for live experiences.</p>
-        <p>Please use a fake email and don&apos;t reuse a real password.</p>
         <p>
           Designed &amp; developed by{' '}
           <a

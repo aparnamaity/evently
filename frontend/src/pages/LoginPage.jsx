@@ -8,7 +8,7 @@ import { EventlyMark } from '../components/EventlyLogo';
 import PasswordInput from '../components/PasswordInput';
 
 const DEMO_ROLES = [
-  { role: 'customer', label: 'Try as customer', email: 'ananya@evently.in' },
+  { role: 'customer', label: 'Try as customer', email: 'aparna@evently.com' },
   { role: 'organizer', label: 'Try as organizer', email: 'org@demo.com' },
 ];
 
@@ -154,6 +154,10 @@ export default function LoginPage() {
             <LogIn className="w-4 h-4" />
             {submitting ? 'Signing in...' : 'Sign in'}
           </button>
+
+          <p className="text-xs text-center text-slate-400">
+            Please use a fake email and don&apos;t reuse a real password.
+          </p>
         </form>
 
         {showDemoButtons && (

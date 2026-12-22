@@ -23,18 +23,18 @@ def _future(days: int, hour: int = 19, minute: int = 30) -> datetime:
 
 SAMPLE_EVENTS = [
     {
-        "title": "Aarav Sen: Indie Nights (Demo Concert)",
-        "artist": "Aarav Sen & The Indie Collective · Sample Live Showcase",
+        "title": "Arijit Singh: Soulful Melodies Live (Demo Concert)",
+        "artist": "Inspired by Arijit Singh · Sample Orchestral Tribute",
         "category": "Concerts",
         "city": "Kolkata",
         "venue": "Salt Lake Stadium Arena",
-        "days_ahead": 10,
+        "days_ahead": 2,
         "hour": 19,
         "minute": 30,
         "description": (
-            "Sample demo concert experience featuring soulful indie-folk melodies, "
-            "warm acoustic brass arrangements, and glowing stadium choruses under the night sky. "
-            "(Demo listing for platform preview.)"
+            "Sample demo concert experience inspired by Arijit Singh's iconic live symphonies — "
+            "grand string arrangements, acoustic ballads, and thousands of voices singing under the night sky. "
+            "(Demo listing for platform preview; not an official tour affiliation.)"
         ),
         "poster_url": "/posters/soulful-melodies-live.jpg",
         "gallery_urls": [
@@ -599,7 +599,12 @@ def seed_database(reset: bool = False, seed_sample_bookings: bool = True):
             return u
 
         org = ensure_user("Demo Organizer", "org@demo.com", os.getenv("DEMO_ORGANIZER_PASSWORD", "organizer123"), "organizer")
-        customer = ensure_user("Ananya Verma", "ananya@evently.in", os.getenv("DEMO_CUSTOMER_PASSWORD", "demo1234"), "customer")
+        legacy_cust = db.query(User).filter(User.email == "ananya@evently.in").first()
+        if legacy_cust and not db.query(User).filter(User.email == "aparna@evently.com").first():
+            legacy_cust.name = "Aparna"
+            legacy_cust.email = "aparna@evently.com"
+            db.flush()
+        customer = ensure_user("Aparna", "aparna@evently.com", os.getenv("DEMO_CUSTOMER_PASSWORD", "demo1234"), "customer")
         other_customer = ensure_user("Siddharth Rao", "siddharth@evently.in", os.getenv("DEMO_CUSTOMER_PASSWORD", "demo1234"), "customer")
 
         # Provision administrator only via explicit environment variables (ADMIN_EMAIL + ADMIN_PASSWORD);
@@ -626,6 +631,7 @@ def seed_database(reset: bool = False, seed_sample_bookings: bool = True):
 
         # Upgrade any legacy seeded events that had missing poster_url, old artist name, or past dates
         legacy_title_map = {
+            "aarav sen: indie nights (demo concert)": SAMPLE_EVENTS[0],
             "arijit singh: soulful melodies live (demo concert)": SAMPLE_EVENTS[0],
             "sufi night live": SAMPLE_EVENTS[0],
             "laugh riot": SAMPLE_EVENTS[1],

@@ -254,8 +254,8 @@ export const INITIAL_EVENTS = [
 export const MOCK_USERS_BY_ROLE = {
   customer: {
     id: 1,
-    name: 'Ananya Verma',
-    email: 'ananya@evently.in',
+    name: 'Aparna',
+    email: 'aparna@evently.com',
     role: 'customer',
   },
   organizer: {
@@ -367,8 +367,8 @@ export const INITIAL_ATTENDEES = [
   {
     id: 1,
     booking_id: 5001,
-    attendee_name: 'Ananya Verma',
-    attendee_email: 'ananya@evently.in',
+    attendee_name: 'Aparna',
+    attendee_email: 'aparna@evently.com',
     event_title: 'Sufi Night Live: Echoes of Maati',
     ticket_type: 'Premium',
     seat_label: 'C7',
@@ -378,8 +378,8 @@ export const INITIAL_ATTENDEES = [
   {
     id: 2,
     booking_id: 5001,
-    attendee_name: 'Ananya Verma',
-    attendee_email: 'ananya@evently.in',
+    attendee_name: 'Aparna',
+    attendee_email: 'aparna@evently.com',
     event_title: 'Sufi Night Live: Echoes of Maati',
     ticket_type: 'Premium',
     seat_label: 'C8',

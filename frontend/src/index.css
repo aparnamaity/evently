@@ -31,6 +31,12 @@
     outline: 2px solid #f472b6;
     outline-offset: 2px;
   }
+
+  /* Suppress Edge/IE built-in password reveal icon so only Evently's single eye toggle shows */
+  input[type='password']::-ms-reveal,
+  input[type='password']::-ms-clear {
+    display: none;
+  }
 }
 
 @layer components {

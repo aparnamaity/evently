@@ -56,7 +56,7 @@ export default function CheckoutPage() {
   const [attendeeEmail, setAttendeeEmail] = useState(user?.email || '');
   const [attendeePhone, setAttendeePhone] = useState('+91 98765 43210');
   const [paymentMethod, setPaymentMethod] = useState('UPI');
-  const [upiId, setUpiId] = useState('ananya@okicici');
+  const [upiId, setUpiId] = useState('aparna@okicici');
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -329,7 +329,7 @@ export default function CheckoutPage() {
                     required
                     value={attendeeName}
                     onChange={(e) => setAttendeeName(e.target.value)}
-                    placeholder="Ananya Verma"
+                    placeholder="Aparna"
                     className="input-field"
                   />
                 </div>
@@ -344,7 +344,7 @@ export default function CheckoutPage() {
                     required
                     value={attendeeEmail}
                     onChange={(e) => setAttendeeEmail(e.target.value)}
-                    placeholder="ananya@evently.in"
+                    placeholder="aparna@evently.com"
                     className="input-field"
                   />
                 </div>
@@ -386,7 +386,7 @@ export default function CheckoutPage() {
                 <div>
                   <h1 className="font-display font-bold text-2xl text-white">Test / Demo Payment</h1>
                   <p className="text-sm text-slate-400 mt-1">
-                    Demo payment, no money is charged. Bookings confirm in demo mode with no real charge.
+                    Demo version. Sample data, no real payments.
                   </p>
                 </div>
                 <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/20 border border-amber-400/40 text-amber-200 shrink-0">
