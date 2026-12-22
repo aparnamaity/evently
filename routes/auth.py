@@ -99,6 +99,9 @@ def demo_login(data: schemas.DemoLoginIn, db: Session = Depends(get_db)):
     if not demo_enabled:
         raise HTTPException(status_code=403, detail="Demo login is disabled in this environment")
 
+    if data.role == "admin" and os.getenv("ENABLE_DEMO_ADMIN", "false").strip().lower() != "true":
+        raise HTTPException(status_code=403, detail="Demo login for admin is disabled; please use the private Admin Portal")
+
     target_email = DEMO_ROLE_EMAILS.get(data.role)
     user = db.query(User).filter(User.email == target_email).first()
     if not user and data.role == "admin":
