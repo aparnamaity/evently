@@ -1,5 +1,6 @@
 import json
-from datetime import date, datetime, time
+import os
+from datetime import date, datetime, time, timezone
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import or_
@@ -30,7 +31,10 @@ def list_events(
     date_to: Optional[date] = None,
     db: Session = Depends(get_db),
 ):
-    query = db.query(Event).filter(Event.status == "approved")
+    query = db.query(Event).filter(
+        Event.status == "approved",
+        Event.event_date >= datetime.now(),
+    )
 
     if q:
         like = f"%{q.strip()}%"
@@ -140,12 +144,16 @@ def create_event(
     db: Session = Depends(get_db),
     user=Depends(require_role("organizer")),
 ):
+    if seat_service.is_past_event(data.event_date):
+        raise HTTPException(status_code=400, detail="Event date must be in the future.")
+
     poster = (data.poster_url or "").strip() or default_poster_for_category(data.category)
     gallery = (
         data.gallery_urls
         if data.gallery_urls
         else default_gallery_for_event(poster, data.category)
     )
+    auto_approve = os.getenv("AUTO_APPROVE_EVENTS", "false").strip().lower() == "true"
 
     event = Event(
         title=data.title.strip(),
@@ -158,7 +166,7 @@ def create_event(
         poster_url=poster,
         gallery_urls=json.dumps(gallery),
         organizer_id=user.id,
-        status="pending",
+        status="approved" if auto_approve else "pending",
     )
     db.add(event)
     db.flush()
