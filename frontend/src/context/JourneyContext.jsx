@@ -31,7 +31,10 @@ export function JourneyProvider({ children }) {
           i === existingIdx ? { path, label } : item
         );
       } else {
-        next = [...prev, { path, label }];
+        const base = prev.some((item) => item.path === '/')
+          ? prev
+          : [{ path: '/', label: 'Home' }, ...prev];
+        next = [...base, { path, label }];
         if (next.length > MAX_TRAIL_ITEMS) {
           next = [next[0], ...next.slice(-(MAX_TRAIL_ITEMS - 1))];
         }

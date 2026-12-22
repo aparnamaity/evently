@@ -59,24 +59,31 @@ export default function Navbar() {
 
   return (
     <header className={isHome ? 'fixed top-0 left-0 right-0 z-40' : 'sticky top-0 z-40'}>
-      <div className="bg-[#101B3D]/95 border-b border-white/10 px-3 py-1 text-center text-[11px] text-slate-200 flex flex-wrap items-center justify-center gap-3">
-        <span>Demo version. Sample data, no real payments.</span>
-        {wakingServer && (
-          <span className="inline-flex items-center gap-1.5 text-amber-200 font-medium">
-            <Loader2 className="w-3 h-3 animate-spin" />
-            Waking up the server, please wait...
-          </span>
-        )}
-      </div>
       <ScrollProgressLine />
 
       <div
-        className={`transition-all duration-300 ${
+        className={`relative transition-all duration-300 ${
           isTransparent
             ? 'bg-gradient-to-b from-[#0B132B]/80 via-black/35 to-transparent border-b border-transparent'
             : 'bg-gradient-to-r from-[#090514]/95 via-[#101B3D]/90 to-[#100a24]/95 backdrop-blur-xl border-b border-white/10 shadow-glass'
         }`}
       >
+        <div
+          aria-label="Demo disclaimer"
+          className="pointer-events-none select-none absolute top-0.5 left-1/2 -translate-x-1/2 text-[10px] tracking-wide text-white/40 whitespace-nowrap"
+        >
+          Demo version. Sample data, no real payments.
+        </div>
+
+        {wakingServer && (
+          <div
+            role="status"
+            className="pointer-events-none absolute top-14 right-4 z-50 px-3 py-1 rounded-full bg-surface-900/90 border border-amber-400/30 text-[11px] text-amber-200 inline-flex items-center gap-1.5 shadow-lg backdrop-blur-md"
+          >
+            <Loader2 className="w-3 h-3 animate-spin" />
+            Waking up the server, please wait...
+          </div>
+        )}
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
           {/* Logo */}
           <Link

@@ -129,10 +129,54 @@ export default function HomePage() {
       };
 
   return (
-    <div className="space-y-16 pb-12">
+    <div className="space-y-10 sm:space-y-14 pb-12">
+      {/* SEARCH BAR + CITY SELECTOR (Prominent first interactive section after header/breadcrumb) */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-[104px] sm:pt-[110px]">
+        <form
+          onSubmit={handleHeroSearch}
+          className="glass-card bg-black/50 p-2.5 sm:p-3.5 flex flex-col md:flex-row items-stretch md:items-center gap-2.5 sm:gap-3"
+        >
+          <div className="relative flex-1">
+            <Search className="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search artists, concerts, venues, comedy..."
+              aria-label="Search events"
+              className="input-field pl-11 bg-surface-950/90"
+            />
+          </div>
+
+          <div className="relative md:w-52">
+            <MapPin className="w-4 h-4 text-brand-magenta absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <select
+              value={selectedCity}
+              onChange={(e) => {
+                playClick();
+                setSelectedCity(e.target.value);
+              }}
+              aria-label="Select city"
+              className="input-field pl-10 appearance-none cursor-pointer bg-surface-950/90"
+            >
+              {CITIES.map((c) => (
+                <option key={c} value={c} className="bg-surface-900 text-white">
+                  {c}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <button type="submit" className="btn-primary md:w-auto">
+            Find Events
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </form>
+      </section>
+
       {/* FULL-WIDTH PHOTOGRAPHIC HERO */}
-      <section className="relative">
-        <div className="relative w-full min-h-[540px] sm:min-h-[640px] lg:min-h-[700px] overflow-hidden bg-surface-950 flex items-end">
+      <section className="relative !mt-4 sm:!mt-6">
+        <div className="relative w-full min-h-[500px] sm:min-h-[580px] lg:min-h-[640px] overflow-hidden bg-surface-950 flex items-end">
           {/* Background image (/hero/hero.jpg) with fallback dark violet gradient */}
           {!heroImgFailed ? (
             <img
@@ -153,7 +197,7 @@ export default function HomePage() {
           <div className="absolute inset-0 bg-gradient-to-r from-surface-950/90 via-brand-purple/20 to-transparent" />
 
           {/* Bottom-Left Hero Editorial Content */}
-          <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-28 pb-32 sm:pb-40">
+          <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-28 sm:pb-36">
             {loading ? (
               <div className="max-w-xl space-y-4 animate-pulse">
                 <div className="h-5 w-24 rounded-full bg-white/15" />
@@ -272,50 +316,6 @@ export default function HomePage() {
             </Link>
           </div>
         </div>
-      </section>
-
-      {/* SEARCH BAR + CITY SELECTOR */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <form
-          onSubmit={handleHeroSearch}
-          className="glass-card bg-black/45 p-3 sm:p-4 flex flex-col md:flex-row items-stretch md:items-center gap-3"
-        >
-          <div className="relative flex-1">
-            <Search className="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search artists, concerts, venues, comedy..."
-              aria-label="Search events"
-              className="input-field pl-11 bg-surface-950/90"
-            />
-          </div>
-
-          <div className="relative md:w-52">
-            <MapPin className="w-4 h-4 text-brand-magenta absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <select
-              value={selectedCity}
-              onChange={(e) => {
-                playClick();
-                setSelectedCity(e.target.value);
-              }}
-              aria-label="Select city"
-              className="input-field pl-10 appearance-none cursor-pointer bg-surface-950/90"
-            >
-              {CITIES.map((c) => (
-                <option key={c} value={c} className="bg-surface-900 text-white">
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <button type="submit" className="btn-primary md:w-auto">
-            Find Events
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </form>
       </section>
 
       {/* CATEGORY TILES */}
