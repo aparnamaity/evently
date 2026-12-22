@@ -422,6 +422,7 @@ class EventlyAutoSeedAndPersistenceTests(unittest.TestCase):
             env["ENABLE_DEMO_AUTH"] = "true"
             env["AUTO_SEED_IF_EMPTY"] = "true"
             env["SECRET_KEY"] = "persist-test-secret-key-2026"
+            env["AUTO_APPROVE_EVENTS"] = "true"
             env["ADMIN_NAME"] = "Persist Admin"
             env["ADMIN_EMAIL"] = "persist-admin@evently.test"
             env["ADMIN_PASSWORD"] = "PersistAdmin#2026"
@@ -470,9 +471,13 @@ class EventlyAutoSeedAndPersistenceTests(unittest.TestCase):
             self.assertGreaterEqual(len(evs1), 15)
             initial_event_count = len(evs1)
 
-            # Demo Admin Sign-In works via /auth/demo-login AND /auth/admin/login works with env admin
-            _, demo_adm = _http(base1, "POST", "/auth/demo-login", body={"role": "admin"})
-            self.assertEqual(demo_adm["user"]["role"], "admin")
+            # Public /auth/demo-login blocks admin role by default; /auth/admin/login works with env admin
+            try:
+                _http(base1, "POST", "/auth/demo-login", body={"role": "admin"})
+                self.fail("Expected 403 for public demo admin login")
+            except urllib.error.HTTPError as err:
+                self.assertEqual(err.code, 403)
+                err.close()
             _, env_adm = _http(
                 base1,
                 "POST",
@@ -480,6 +485,45 @@ class EventlyAutoSeedAndPersistenceTests(unittest.TestCase):
                 form={"username": "persist-admin@evently.test", "password": "PersistAdmin#2026"},
             )
             self.assertEqual(env_adm["user"]["role"], "admin")
+
+            # Past-dated event creation is rejected (400), while future event with AUTO_APPROVE_EVENTS=true goes live immediately
+            _, demo_org_first = _http(base1, "POST", "/auth/demo-login", body={"role": "organizer"})
+            try:
+                _http(
+                    base1,
+                    "POST",
+                    "/events",
+                    token=demo_org_first["access_token"],
+                    body={
+                        "title": "Past Invalid Event",
+                        "category": "Concerts",
+                        "city": "Mumbai",
+                        "venue": "Old Hall",
+                        "event_date": (datetime.now() - timedelta(days=2)).isoformat(),
+                        "ticket_types": [{"name": "General", "price": 500, "total_quantity": 10}],
+                    },
+                )
+                self.fail("Expected 400 when creating past-dated event")
+            except urllib.error.HTTPError as err:
+                self.assertEqual(err.code, 400)
+                err.close()
+
+            _, auto_ev = _http(
+                base1,
+                "POST",
+                "/events",
+                token=demo_org_first["access_token"],
+                body={
+                    "title": "Auto Live Demo Event",
+                    "category": "Concerts",
+                    "city": "Mumbai",
+                    "venue": "Demo Arena",
+                    "event_date": (datetime.now() + timedelta(days=12)).isoformat(),
+                    "ticket_types": [{"name": "General", "price": 500, "total_quantity": 25}],
+                },
+            )
+            self.assertEqual(auto_ev["status"], "approved")
+            initial_event_count += 1
 
             # Pending event in seeded DB appears on admin dashboard and can be approved
             _, adm_dash = _http(base1, "GET", "/admin/dashboard", token=env_adm["access_token"])
