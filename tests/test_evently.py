@@ -863,6 +863,129 @@ class EventlyAutoSeedAndPersistenceTests(unittest.TestCase):
                 except Exception:
                     pass
 
+    def test_09_expired_events_are_removed_from_database_and_listings(self):
+        purge_db = os.path.abspath("test_purge_expired.db").replace("\\", "/")
+        for p in glob.glob("test_purge_expired.db*"):
+            os.remove(p)
+
+        from sqlalchemy import create_engine
+        from sqlalchemy.orm import sessionmaker
+        from database import Base as DBBase
+        from models.user import User as DBUser
+        from models.event import Event as DBEvent
+        from security import hash_password as hp
+
+        eng = create_engine(f"sqlite:///{purge_db}")
+        DBBase.metadata.create_all(bind=eng)
+        Sess = sessionmaker(bind=eng)
+        db = Sess()
+        try:
+            org = DBUser(name="Purge Org", email="purge-org@evently.test", password_hash=hp("OrgPass123"), role="organizer")
+            db.add(org)
+            db.flush()
+            expired_ev = DBEvent(
+                organizer_id=org.id,
+                title="Expired Concert Should Be Removed",
+                artist="Past Artist",
+                category="Concerts",
+                city="Mumbai",
+                venue="Old Arena",
+                event_date=datetime.now() - timedelta(minutes=10),
+                featured=True,
+                trending=True,
+                status="approved",
+            )
+            future_ev = DBEvent(
+                organizer_id=org.id,
+                title="Future Live Concert Stays",
+                artist="Live Artist",
+                category="Concerts",
+                city="Mumbai",
+                venue="New Arena",
+                event_date=datetime.now() + timedelta(days=5),
+                featured=True,
+                trending=True,
+                status="approved",
+            )
+            db.add_all([expired_ev, future_ev])
+            db.commit()
+            expired_id = expired_ev.id
+        finally:
+            db.close()
+            eng.dispose()
+
+        port = _free_port()
+        env = os.environ.copy()
+        env["DATABASE_URL"] = f"sqlite:///{purge_db}"
+        env["ENV"] = "production"
+        env["AUTO_SEED_IF_EMPTY"] = "false"
+        env["SECRET_KEY"] = "purge-test-secret-2026"
+        env["ADMIN_EMAIL"] = "purge-admin@evently.test"
+        env["ADMIN_PASSWORD"] = "PurgeAdmin#2026"
+        proc = subprocess.Popen(
+            [sys.executable, "-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", str(port)],
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        base = f"http://127.0.0.1:{port}"
+        try:
+            for _ in range(40):
+                try:
+                    with urllib.request.urlopen(f"{base}/health", timeout=2) as r:
+                        if r.status == 200:
+                            break
+                except Exception:
+                    time.sleep(0.25)
+
+            with urllib.request.urlopen(f"{base}/events", timeout=5) as r_evs:
+                evs = json.loads(r_evs.read().decode("utf-8"))
+            self.assertEqual([e["title"] for e in evs], ["Future Live Concert Stays"])
+
+            # Direct GET and Admin Dashboard must no longer contain the expired event
+            try:
+                urllib.request.urlopen(f"{base}/events/{expired_id}", timeout=5)
+                self.fail("Expected 404 for expired removed event")
+            except urllib.error.HTTPError as err:
+                self.assertEqual(err.code, 404)
+                err.close()
+
+            adm_form = urllib.parse.urlencode(
+                {"username": "purge-admin@evently.test", "password": "PurgeAdmin#2026"}
+            ).encode("utf-8")
+            adm_req = urllib.request.Request(
+                f"{base}/auth/admin/login",
+                data=adm_form,
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+                method="POST",
+            )
+            with urllib.request.urlopen(adm_req, timeout=5) as r_adm:
+                adm_token = json.loads(r_adm.read().decode("utf-8"))["access_token"]
+
+            dash_req = urllib.request.Request(
+                f"{base}/admin/dashboard",
+                headers={"Authorization": f"Bearer {adm_token}"},
+                method="GET",
+            )
+            with urllib.request.urlopen(dash_req, timeout=5) as r_dash:
+                all_titles = [e["title"] for e in json.loads(r_dash.read().decode("utf-8"))["all_events"]]
+            self.assertNotIn("Expired Concert Should Be Removed", all_titles)
+            self.assertIn("Future Live Concert Stays", all_titles)
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except Exception:
+                proc.kill()
+            if proc.stdout:
+                proc.stdout.close()
+            for f in glob.glob("test_purge_expired.db*"):
+                try:
+                    os.remove(f)
+                except Exception:
+                    pass
+
 
 if __name__ == "__main__":
     unittest.main()
