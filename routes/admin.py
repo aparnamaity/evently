@@ -8,7 +8,7 @@ from models.event import Event
 from models.seat import VenueSeat
 from models.tickets import BookingTicket
 from models.user import User
-from services import booking_service, seat_service
+from services import booking_service, event_service, seat_service
 import schemas
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
@@ -19,6 +19,7 @@ def admin_dashboard(
     db: Session = Depends(get_db),
     user=Depends(require_role("admin")),
 ):
+    event_service.purge_expired_events(db)
     seat_service.release_expired_holds(db)
     events = db.query(Event).order_by(Event.event_date).all()
     bookings = db.query(Booking).order_by(Booking.created_at.desc()).all()
