@@ -47,13 +47,8 @@ def provision_admin_user(
 
     if enforce_complexity:
         validate_admin_password(password)
-    elif not password or len(password) < 6:
-        raise ValueError("Admin password must be at least 6 characters long.")
-    else:
-        try:
-            validate_admin_password(password)
-        except ValueError as exc:
-            logger.warning("ADMIN_PASSWORD strength notice for %s: %s", clean_email, exc)
+    elif not password:
+        raise ValueError("Admin password cannot be empty.")
 
     clean_name = (name or "Platform Administrator").strip()
     existing = db.query(User).filter(User.email == clean_email).first()
