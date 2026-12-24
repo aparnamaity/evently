@@ -203,21 +203,21 @@ export default function EventDetailsPage() {
               {currentSlide?.type !== 'video' && (
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-surface-950/90 via-transparent to-transparent" />
               )}
-              <div className="absolute top-4 left-4 flex flex-wrap gap-2 pointer-events-none">
-                <span className="px-3 py-1 rounded-full text-xs font-semibold bg-surface-950/80 backdrop-blur border border-white/15 text-white">
+              <div className="absolute top-4 left-4 z-20 flex flex-col items-start gap-2 pointer-events-none">
+                <span className="px-3 py-1 rounded-full text-xs font-semibold bg-surface-950/85 backdrop-blur border border-white/15 text-white shadow">
                   {event.category}
                 </span>
                 {currentSlide?.type === 'video' && (
-                  <span className="px-3 py-1 rounded-full text-xs font-semibold bg-brand-magenta/85 backdrop-blur border border-white/20 text-white">
+                  <span className="px-3 py-1 rounded-full text-xs font-semibold bg-brand-magenta/90 backdrop-blur border border-white/20 text-white shadow">
                     Demo Preview
                   </span>
                 )}
                 {availability.isSoldOut ? (
-                  <span className="px-3 py-1 rounded-full text-xs font-bold bg-rose-600 text-white">
+                  <span className="px-3 py-1 rounded-full text-xs font-bold bg-rose-600 text-white shadow">
                     Sold out
                   </span>
                 ) : availability.isLimited ? (
-                  <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-amber-500 text-surface-950">
+                  <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-amber-500 text-surface-950 shadow">
                     <Flame className="w-3.5 h-3.5" />
                     {availability.label}
                   </span>
