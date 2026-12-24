@@ -52,6 +52,11 @@ export default function ProtectedRoute({ children, allowedRoles, redirectTo = '/
                 Switch to {targetRole}
               </button>
             )}
+            {targetRole === 'admin' && (
+              <Link to="/admin/login" className="btn-primary">
+                Go to Admin Sign In
+              </Link>
+            )}
             <Link to="/" className="btn-secondary">
               Back to Home
             </Link>
