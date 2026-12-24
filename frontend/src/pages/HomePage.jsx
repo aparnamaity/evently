@@ -2,8 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
-  Calendar,
-  Compass,
   Cpu,
   Landmark,
   Laugh,
@@ -17,7 +15,6 @@ import {
   Ticket,
   TrendingUp,
   Trophy,
-  Users,
   Utensils,
   Zap,
 } from 'lucide-react';
@@ -426,29 +423,6 @@ export default function HomePage() {
             ))}
           </div>
         )}
-      </section>
-
-      {/* STATS STRIP */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="glass-card bg-black/45 p-6 sm:p-8 grid grid-cols-2 lg:grid-cols-4 gap-6 text-center">
-          {[
-            { label: 'Live Events Hosted', value: '1,240+', icon: Calendar },
-            { label: 'Tickets Booked', value: '3.8L+', icon: Ticket },
-            { label: 'Indian Cities', value: 'Kolkata · Mumbai · Delhi · BLR', icon: Compass },
-            { label: 'Verified Organizers', value: '320+', icon: Users },
-          ].map((stat) => {
-            const Icon = stat.icon;
-            return (
-              <div key={stat.label} className="space-y-1">
-                <Icon className="w-5 h-5 mx-auto text-brand-magenta mb-1" />
-                <div className="font-display font-extrabold text-xl sm:text-2xl text-white">
-                  {stat.value}
-                </div>
-                <div className="text-xs sm:text-sm text-slate-400">{stat.label}</div>
-              </div>
-            );
-          })}
-        </div>
       </section>
 
       {/* BECOME AN ORGANIZER CTA */}
