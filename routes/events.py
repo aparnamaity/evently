@@ -241,7 +241,6 @@ def create_event(
         if data.gallery_urls
         else default_gallery_for_event(poster, data.category)
     )
-    auto_approve = os.getenv("AUTO_APPROVE_EVENTS", "false").strip().lower() == "true"
 
     event = Event(
         title=data.title.strip(),
@@ -254,7 +253,7 @@ def create_event(
         poster_url=poster,
         gallery_urls=json.dumps(gallery),
         organizer_id=user.id,
-        status="approved" if auto_approve else "pending",
+        status="pending",
     )
     db.add(event)
     db.flush()
