@@ -26,6 +26,33 @@ export const CATEGORIES = [
 
 export const INITIAL_EVENTS = [
   {
+    id: 100,
+    organizer_id: 2,
+    title: 'Arijit Singh: Soulful Melodies Live (Demo Concert)',
+    artist: 'Inspired by Arijit Singh · Sample Orchestral Tribute',
+    category: 'Concerts',
+    city: 'Kolkata',
+    venue: 'Salt Lake Stadium Arena',
+    event_date: '2026-12-26T19:30:00+05:30',
+    description:
+      "Sample demo concert experience inspired by Arijit Singh's iconic live symphonies — grand string arrangements, acoustic ballads, and thousands of voices singing under the night sky. (Demo listing for platform preview; not an official tour affiliation.)",
+    poster_url: '/posters/soulful-melodies-live.jpg',
+    gallery_urls: [
+      '/posters/soulful-melodies-live.jpg',
+      '/hero/hero.jpg',
+      '/posters/sufi-night-live.jpg',
+    ],
+    status: 'approved',
+    featured: true,
+    trending: true,
+    ticket_types: [
+      { id: 1001, name: 'VIP', price: 7999, available_quantity: 22 },
+      { id: 1002, name: 'Premium', price: 4499, available_quantity: 28 },
+      { id: 1003, name: 'Standard', price: 2499, available_quantity: 32 },
+      { id: 1004, name: 'Economy', price: 1499, available_quantity: 32 },
+    ],
+  },
+  {
     id: 1,
     organizer_id: 2,
     title: 'Sufi Night Live: Echoes of Maati',
