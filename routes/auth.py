@@ -6,6 +6,7 @@ from database import get_db
 from deps import get_current_user
 from models.user import User
 from security import create_access_token, hash_password, verify_password
+from services.admin_provisioning import ensure_env_admin
 import schemas
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
@@ -44,6 +45,12 @@ def login(
     form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)
 ):
     email = form.username.strip().lower()
+    env_admin_email = os.getenv("ADMIN_EMAIL", "").strip().strip('"').strip("'").lower()
+    if env_admin_email and email == env_admin_email:
+        try:
+            ensure_env_admin(db)
+        except ValueError:
+            pass
     user = db.query(User).filter(User.email == email).first()
 
     if not user:
@@ -69,6 +76,12 @@ def admin_login(
     form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)
 ):
     email = form.username.strip().lower()
+    env_admin_email = os.getenv("ADMIN_EMAIL", "").strip().strip('"').strip("'").lower()
+    if env_admin_email and email == env_admin_email:
+        try:
+            ensure_env_admin(db)
+        except ValueError:
+            pass
     user = db.query(User).filter(User.email == email).first()
 
     if not user or not verify_password(form.password, user.password_hash):
