@@ -1,8 +1,65 @@
+from datetime import datetime
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 from models.booking import Booking, Payment
 from models.event import Event, TicketType
 from models.seat import VenueLayout, VenueSeat
+from models.tickets import BookingTicket
+
+
+def purge_expired_events(db: Session) -> int:
+    """Permanently remove events whose scheduled date and time have already passed."""
+    now = datetime.now()
+    expired_ids = [
+        row[0]
+        for row in db.query(Event.id).filter(Event.event_date < now).all()
+    ]
+    if not expired_ids:
+        return 0
+
+    try:
+        booking_ids = [
+            row[0]
+            for row in db.query(Booking.id).filter(Booking.event_id.in_(expired_ids)).all()
+        ]
+        ticket_type_ids = [
+            row[0]
+            for row in db.query(TicketType.id).filter(TicketType.event_id.in_(expired_ids)).all()
+        ]
+
+        if booking_ids:
+            db.query(BookingTicket).filter(BookingTicket.booking_id.in_(booking_ids)).delete(
+                synchronize_session=False
+            )
+            db.query(Payment).filter(Payment.booking_id.in_(booking_ids)).delete(
+                synchronize_session=False
+            )
+        if ticket_type_ids:
+            db.query(BookingTicket).filter(BookingTicket.ticket_type_id.in_(ticket_type_ids)).delete(
+                synchronize_session=False
+            )
+
+        db.query(VenueSeat).filter(VenueSeat.event_id.in_(expired_ids)).delete(
+            synchronize_session=False
+        )
+        db.query(VenueLayout).filter(VenueLayout.event_id.in_(expired_ids)).delete(
+            synchronize_session=False
+        )
+        if booking_ids:
+            db.query(Booking).filter(Booking.id.in_(booking_ids)).delete(
+                synchronize_session=False
+            )
+        db.query(TicketType).filter(TicketType.event_id.in_(expired_ids)).delete(
+            synchronize_session=False
+        )
+        db.query(Event).filter(Event.id.in_(expired_ids)).delete(
+            synchronize_session=False
+        )
+        db.commit()
+        return len(expired_ids)
+    except Exception:
+        db.rollback()
+        raise
 
 
 def get_owned_event(db: Session, user, event_id: int) -> Event:
