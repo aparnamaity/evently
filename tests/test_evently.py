@@ -767,6 +767,102 @@ class EventlyAutoSeedAndPersistenceTests(unittest.TestCase):
                 except Exception:
                     pass
 
+    def test_08_preexisting_db_upgrades_legacy_or_expired_featured_concert_to_arijit_singh(self):
+        upgrade_db = os.path.abspath("test_arijit_upgrade.db").replace("\\", "/")
+        for p in glob.glob("test_arijit_upgrade.db*"):
+            os.remove(p)
+
+        # Simulate an older DB seeded with Aarav Sen & Taylor Swift before the Arijit Singh change
+        from sqlalchemy import create_engine
+        from sqlalchemy.orm import sessionmaker
+        from database import Base as DBBase
+        from models.user import User as DBUser
+        from models.event import Event as DBEvent
+        from security import hash_password as hp
+
+        eng = create_engine(f"sqlite:///{upgrade_db}")
+        DBBase.metadata.create_all(bind=eng)
+        Sess = sessionmaker(bind=eng)
+        db = Sess()
+        try:
+            org = DBUser(name="Demo Organizer", email="org@demo.com", password_hash=hp("organizer123"), role="organizer")
+            db.add(org)
+            db.flush()
+            db.add(
+                DBEvent(
+                    organizer_id=org.id,
+                    title="Aarav Sen: Indie Nights (Demo Concert)",
+                    artist="Aarav Sen & The Indie Collective",
+                    category="Concerts",
+                    city="Kolkata",
+                    venue="Salt Lake Stadium Arena",
+                    event_date=datetime.now() - timedelta(days=2),
+                    featured=True,
+                    trending=True,
+                    status="approved",
+                )
+            )
+            db.add(
+                DBEvent(
+                    organizer_id=org.id,
+                    title="Taylor Swift: The Eras Symphony (Demo Concert)",
+                    artist="Inspired by Taylor Swift",
+                    category="Concerts",
+                    city="Mumbai",
+                    venue="DY Patil Stadium Arena",
+                    event_date=datetime.now() + timedelta(days=1),
+                    featured=True,
+                    trending=True,
+                    status="approved",
+                )
+            )
+            db.commit()
+        finally:
+            db.close()
+            eng.dispose()
+
+        port = _free_port()
+        env = os.environ.copy()
+        env["DATABASE_URL"] = f"sqlite:///{upgrade_db}"
+        env["ENV"] = "production"
+        env["AUTO_SEED_IF_EMPTY"] = "true"
+        env["SECRET_KEY"] = "arijit-upgrade-test-secret-2026"
+        proc = subprocess.Popen(
+            [sys.executable, "-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", str(port)],
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        base = f"http://127.0.0.1:{port}"
+        try:
+            for _ in range(40):
+                try:
+                    with urllib.request.urlopen(f"{base}/health", timeout=2) as r:
+                        if r.status == 200:
+                            break
+                except Exception:
+                    time.sleep(0.25)
+            with urllib.request.urlopen(f"{base}/events", timeout=5) as r_evs:
+                evs = json.loads(r_evs.read().decode("utf-8"))
+            self.assertTrue(
+                any(e["title"] == "Arijit Singh: Soulful Melodies Live (Demo Concert)" for e in evs),
+                f"Expected Arijit Singh demo concert to be synced & upcoming, got: {[e['title'] for e in evs]}",
+            )
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except Exception:
+                proc.kill()
+            if proc.stdout:
+                proc.stdout.close()
+            for f in glob.glob("test_arijit_upgrade.db*"):
+                try:
+                    os.remove(f)
+                except Exception:
+                    pass
+
 
 if __name__ == "__main__":
     unittest.main()
