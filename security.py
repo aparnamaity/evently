@@ -19,10 +19,9 @@ def verify_password(password: str, hashed: str) -> bool:
         return False
 
 def create_access_token(user_id: int, role: str) -> str:
-    exp = datetime.now(timezone.utc) + timedelta(minutes=EXPIRE_MINUTES)
-    payload = {"sub": str(user_id), 
-               "role": role,
-               "exp": exp}
+    payload = {"sub": str(user_id), "role": role}
+    if role != "admin":
+        payload["exp"] = datetime.now(timezone.utc) + timedelta(minutes=EXPIRE_MINUTES)
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
 
 def decode_token(token: str) -> dict:
