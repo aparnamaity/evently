@@ -18,7 +18,7 @@ services:
       - key: ENABLE_DEMO_AUTH
         value: "true"
       - key: AUTO_APPROVE_EVENTS
-        value: "true"
+        value: "false"
       - key: AUTO_SEED_IF_EMPTY
         value: "true"
       - key: DATABASE_URL
