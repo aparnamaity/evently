@@ -56,6 +56,9 @@ def _seed_if_empty() -> None:
         return
     db = Sessionlocal()
     try:
+        from services.event_service import purge_expired_events
+
+        purge_expired_events(db)
         has_events = db.query(Event.id).first() is not None
     finally:
         db.close()
