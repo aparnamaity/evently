@@ -3,6 +3,7 @@ import os
 import secrets
 import sys
 from datetime import datetime, timedelta
+from sqlalchemy import or_
 from database import Base, Sessionlocal, engine
 from models import booking, event, seat, tickets, user  # noqa: F401
 from models.booking import Booking, Payment
@@ -846,6 +847,84 @@ def seed_database(reset: bool = False, seed_sample_bookings: bool = True):
             db.commit()
 
         print("Database seeded and upgraded successfully.")
+    finally:
+        db.close()
+
+
+def sync_featured_demo_event() -> None:
+    """
+    Ensure the signature featured Arijit Singh demo concert stays present,
+    approved, featured, and upcoming even on pre-seeded databases.
+    """
+    spec = SAMPLE_EVENTS[0]
+    db = Sessionlocal()
+    try:
+        ev = (
+            db.query(Event)
+            .filter(
+                or_(
+                    Event.title.ilike("%arijit singh%"),
+                    Event.artist.ilike("%arijit singh%"),
+                    Event.title.ilike("Aarav Sen: Indie Nights%"),
+                )
+            )
+            .order_by(Event.id)
+            .first()
+        )
+        min_upcoming = datetime.now() + timedelta(hours=12)
+        if ev:
+            ev.title = spec["title"]
+            ev.artist = spec["artist"]
+            ev.category = spec["category"]
+            ev.city = spec["city"]
+            ev.venue = spec["venue"]
+            ev.description = spec["description"]
+            ev.poster_url = spec["poster_url"]
+            ev.gallery_urls = json.dumps(spec["gallery_urls"])
+            ev.featured = True
+            ev.trending = True
+            ev.status = "approved"
+            if not ev.event_date or ev.event_date < min_upcoming:
+                ev.event_date = _future(spec["days_ahead"], spec["hour"], spec["minute"])
+            db.commit()
+            return
+
+        org = db.query(User).filter(User.email == "org@demo.com").first()
+        if not org:
+            org = db.query(User).filter(User.role == "organizer").order_by(User.id).first()
+        if not org:
+            return
+
+        ev = Event(
+            organizer_id=org.id,
+            title=spec["title"],
+            artist=spec["artist"],
+            category=spec["category"],
+            city=spec["city"],
+            venue=spec["venue"],
+            event_date=_future(spec["days_ahead"], spec["hour"], spec["minute"]),
+            description=spec["description"],
+            poster_url=spec["poster_url"],
+            gallery_urls=json.dumps(spec["gallery_urls"]),
+            featured=True,
+            trending=True,
+            status="approved",
+        )
+        db.add(ev)
+        db.flush()
+        for tier_name, price, qty in spec["tiers"]:
+            db.add(
+                TicketType(
+                    event_id=ev.id,
+                    name=tier_name,
+                    price=price,
+                    total_quantity=qty,
+                    available_quantity=qty,
+                )
+            )
+        db.commit()
+        db.refresh(ev)
+        seat_service.generate_venue_layout_for_event(db, ev, pre_block_seats=True)
     finally:
         db.close()
 
