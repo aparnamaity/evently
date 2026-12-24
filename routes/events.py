@@ -164,6 +164,7 @@ def get_event(
     db: Session = Depends(get_db),
     user=Depends(get_optional_user),
 ):
+    event_service.purge_expired_events(db)
     event = db.query(Event).filter(Event.id == event_id).first()
     if not event or not _can_view_unapproved(event, user):
         raise HTTPException(status_code=404, detail="Event not found")
@@ -178,6 +179,7 @@ def get_tickets(
     db: Session = Depends(get_db),
     user=Depends(get_optional_user),
 ):
+    event_service.purge_expired_events(db)
     event = db.query(Event).filter(Event.id == event_id).first()
     if not event or not _can_view_unapproved(event, user):
         raise HTTPException(status_code=404, detail="Event not found")
@@ -190,6 +192,7 @@ def get_event_seats(
     db: Session = Depends(get_db),
     user=Depends(get_optional_user),
 ):
+    event_service.purge_expired_events(db)
     event = db.query(Event).filter(Event.id == event_id).first()
     if not event or not _can_view_unapproved(event, user):
         raise HTTPException(status_code=404, detail="Event not found")
