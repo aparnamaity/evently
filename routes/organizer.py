@@ -20,6 +20,7 @@ def organizer_dashboard(
     db: Session = Depends(get_db),
     user=Depends(organizer_only),
 ):
+    event_service.purge_expired_events(db)
     events = (
         db.query(Event)
         .filter(Event.organizer_id == user.id)
