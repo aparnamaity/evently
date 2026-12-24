@@ -502,7 +502,7 @@ class EventlyAutoSeedAndPersistenceTests(unittest.TestCase):
             env["ENABLE_DEMO_AUTH"] = "true"
             env["AUTO_SEED_IF_EMPTY"] = "true"
             env["SECRET_KEY"] = "persist-test-secret-key-2026"
-            env["AUTO_APPROVE_EVENTS"] = "true"
+            env["AUTO_APPROVE_EVENTS"] = "false"
             env["ADMIN_NAME"] = "Persist Admin"
             env["ADMIN_EMAIL"] = "persist-admin@evently.test"
             env["ADMIN_PASSWORD"] = "PersistAdmin#2026"
@@ -567,7 +567,7 @@ class EventlyAutoSeedAndPersistenceTests(unittest.TestCase):
             )
             self.assertEqual(env_adm["user"]["role"], "admin")
 
-            # Past-dated event creation is rejected (400), while future event with AUTO_APPROVE_EVENTS=true goes live immediately
+            # Past-dated event creation is rejected (400), while future event starts as pending until Admin approves
             _, demo_org_first = _http(base1, "POST", "/auth/demo-login", body={"role": "organizer"})
             try:
                 _http(
@@ -589,13 +589,13 @@ class EventlyAutoSeedAndPersistenceTests(unittest.TestCase):
                 self.assertEqual(err.code, 400)
                 err.close()
 
-            _, auto_ev = _http(
+            _, pending_ev = _http(
                 base1,
                 "POST",
                 "/events",
                 token=demo_org_first["access_token"],
                 body={
-                    "title": "Auto Live Demo Event",
+                    "title": "Pending Approval Event",
                     "category": "Concerts",
                     "city": "Mumbai",
                     "venue": "Demo Arena",
@@ -603,21 +603,36 @@ class EventlyAutoSeedAndPersistenceTests(unittest.TestCase):
                     "ticket_types": [{"name": "General", "price": 500, "total_quantity": 25}],
                 },
             )
-            self.assertEqual(auto_ev["status"], "approved")
-            initial_event_count += 1
+            self.assertEqual(pending_ev["status"], "pending")
+            _, evs_before_approve = _http(base1, "GET", "/events")
+            self.assertFalse(any(e["id"] == pending_ev["id"] for e in evs_before_approve))
 
-            # Pending event in seeded DB appears on admin dashboard and can be approved
+            # Pending event in seeded DB + newly submitted event appear on admin dashboard and go live after approval
             _, adm_dash = _http(base1, "GET", "/admin/dashboard", token=env_adm["access_token"])
             pending_cnt = len(adm_dash["pending_events"])
             self.assertGreaterEqual(pending_cnt, 1)
-            target_pending_id = adm_dash["pending_events"][0]["id"]
             _http(
                 base1,
                 "PATCH",
-                f"/admin/events/{target_pending_id}",
+                f"/admin/events/{pending_ev['id']}",
                 token=env_adm["access_token"],
                 body={"status": "approved"},
             )
+            _, evs_after_approve = _http(base1, "GET", "/events")
+            self.assertTrue(any(e["id"] == pending_ev["id"] for e in evs_after_approve))
+
+            expected_event_count = initial_event_count + 1
+
+            target_pending_id = adm_dash["pending_events"][0]["id"]
+            if target_pending_id != pending_ev["id"]:
+                _http(
+                    base1,
+                    "PATCH",
+                    f"/admin/events/{target_pending_id}",
+                    token=env_adm["access_token"],
+                    body={"status": "approved"},
+                )
+                expected_event_count += 1
 
             # Customer books 2 tickets on a sample event owned by Demo Organizer
             _, demo_cust = _http(base1, "POST", "/auth/demo-login", body={"role": "customer"})
@@ -658,7 +673,7 @@ class EventlyAutoSeedAndPersistenceTests(unittest.TestCase):
 
             # Sample events were NOT duplicated; previously approved event stays approved; booking & metrics persist
             _, evs2 = _http(base2, "GET", "/events")
-            self.assertEqual(len(evs2), initial_event_count + 1)
+            self.assertEqual(len(evs2), expected_event_count)
 
             _, demo_org2 = _http(base2, "POST", "/auth/demo-login", body={"role": "organizer"})
             _, dash_restarted = _http(base2, "GET", "/organizer/dashboard", token=demo_org2["access_token"])
@@ -716,10 +731,10 @@ class EventlyAutoSeedAndPersistenceTests(unittest.TestCase):
 
         p1 = p2 = None
         try:
-            # First boot with an 8-character password (previously blocked by 10-char rule)
-            p1, b1 = _boot_with_admin("render-admin@evently.test", "Pass1234")
+            # First boot with a short password (no length restriction for env-provisioned admin)
+            p1, b1 = _boot_with_admin("render-admin@evently.test", "1234")
             data = urllib.parse.urlencode(
-                {"username": "render-admin@evently.test", "password": "Pass1234"}
+                {"username": "render-admin@evently.test", "password": "1234"}
             ).encode("utf-8")
             req1 = urllib.request.Request(
                 f"{b1}/auth/admin/login",
@@ -729,7 +744,11 @@ class EventlyAutoSeedAndPersistenceTests(unittest.TestCase):
             )
             with urllib.request.urlopen(req1, timeout=5) as resp1:
                 self.assertEqual(resp1.status, 200)
-                self.assertEqual(json.loads(resp1.read().decode("utf-8"))["user"]["role"], "admin")
+                login_body = json.loads(resp1.read().decode("utf-8"))
+                self.assertEqual(login_body["user"]["role"], "admin")
+                from jose import jwt as jose_jwt
+                claims = jose_jwt.get_unverified_claims(login_body["access_token"])
+                self.assertNotIn("exp", claims)
 
             p1.terminate()
             p1.wait(timeout=5)
