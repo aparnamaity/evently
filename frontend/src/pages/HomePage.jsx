@@ -28,20 +28,21 @@ import EventCard from '../components/EventCard';
 import EventPoster from '../components/EventPoster';
 import { EmptyState, ErrorState, EventCardSkeleton } from '../components/States';
 
-const HERO_SHOWCASE_POSTERS = [
-  '/posters/soulful-melodies-live.jpg',
-  '/posters/midnight-eras-symphony.jpg',
-  '/posters/moonlight-pop-arena.jpg',
-  '/posters/acoustic-loop-tour.jpg',
-  '/posters/deccan-sound-fest.jpg',
-  '/posters/campus-beats-fest.jpg',
-  '/posters/cultural-heritage-fest.jpg',
-  '/posters/luminous-canvas-art.jpg',
-  '/posters/analog-cyanotype-lab.jpg',
-  '/posters/premier-cricket-night.jpg',
+const HERO_SHOWCASE_ITEMS = [
+  { poster: '/posters/soulful-melodies-live.jpg', hero: '/hero/hero-arijit-singh.jpg' },
+  { poster: '/posters/midnight-eras-symphony.jpg', hero: '/hero/hero-taylor-swift.jpg' },
+  { poster: '/posters/moonlight-pop-arena.jpg', hero: '/hero/hero-ariana-grande.jpg' },
+  { poster: '/posters/acoustic-loop-tour.jpg', hero: '/hero/hero-ed-sheeran.jpg' },
+  { poster: '/posters/deccan-sound-fest.jpg', hero: '/hero/hero-winter-indie-fest.jpg' },
+  { poster: '/posters/campus-beats-fest.jpg', hero: '/hero/hero-campus-beats.jpg' },
+  { poster: '/posters/cultural-heritage-fest.jpg', hero: '/hero/hero-utsav-cultural.jpg' },
+  { poster: '/posters/luminous-canvas-art.jpg', hero: '/hero/hero-luminous-art.jpg' },
+  { poster: '/posters/analog-cyanotype-lab.jpg', hero: '/hero/hero-cyanotype-workshop.jpg' },
+  { poster: '/posters/premier-cricket-night.jpg', hero: '/hero/hero-premier-cricket.jpg' },
 ];
 
-const HERO_SHOWCASE_ORDER = new Map(HERO_SHOWCASE_POSTERS.map((url, idx) => [url, idx]));
+const HERO_SHOWCASE_ORDER = new Map(HERO_SHOWCASE_ITEMS.map((item, idx) => [item.poster, idx]));
+const HERO_BANNER_BY_POSTER = new Map(HERO_SHOWCASE_ITEMS.map((item) => [item.poster, item.hero]));
 let pageLoadHeroSlot = null;
 
 function getHeroRotationIndex(poolLength) {
@@ -150,7 +151,9 @@ export default function HomePage() {
   const heroIndex = rotationPool.length > 0 ? getHeroRotationIndex(rotationPool.length) : 0;
   const heroEvent = rotationPool[heroIndex];
   const heroBgSrc =
-    resolveMediaUrl(heroEvent?.poster_url) || HERO_SHOWCASE_POSTERS[0];
+    HERO_BANNER_BY_POSTER.get(heroEvent?.poster_url) ||
+    resolveMediaUrl(heroEvent?.poster_url) ||
+    HERO_SHOWCASE_ITEMS[0].hero;
 
   useEffect(() => {
     setHeroImgFailed(false);
@@ -190,7 +193,7 @@ export default function HomePage() {
               loading="eager"
               decoding="async"
               style={heroParallaxStyle}
-              className="absolute inset-0 w-full h-full object-cover object-[50%_26%] will-change-transform transition-transform duration-100"
+              className="absolute inset-0 w-full h-full object-cover object-center will-change-transform transition-transform duration-100"
             />
           ) : (
             <div className="absolute inset-0 bg-gradient-to-br from-surface-900 via-purple-950 to-surface-950" />
