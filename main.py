@@ -66,6 +66,10 @@ def _seed_if_empty() -> None:
         from seed import seed_database
 
         seed_database(reset=False)
+    else:
+        from seed import sync_featured_demo_event
+
+        sync_featured_demo_event()
 
 
 @asynccontextmanager
