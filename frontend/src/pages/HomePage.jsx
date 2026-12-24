@@ -18,6 +18,7 @@ import {
   Utensils,
   Zap,
 } from 'lucide-react';
+import { resolveMediaUrl } from '../api/client';
 import { getEvents } from '../api/events';
 import { CATEGORIES, CITIES } from '../mock/data';
 import { useJourney } from '../context/JourneyContext';
@@ -26,6 +27,38 @@ import { formatEventTime, formatShortDate } from '../utils/formatters';
 import EventCard from '../components/EventCard';
 import EventPoster from '../components/EventPoster';
 import { EmptyState, ErrorState, EventCardSkeleton } from '../components/States';
+
+const HERO_SHOWCASE_POSTERS = [
+  '/posters/soulful-melodies-live.jpg',
+  '/posters/midnight-eras-symphony.jpg',
+  '/posters/moonlight-pop-arena.jpg',
+  '/posters/acoustic-loop-tour.jpg',
+  '/posters/deccan-sound-fest.jpg',
+  '/posters/campus-beats-fest.jpg',
+  '/posters/cultural-heritage-fest.jpg',
+  '/posters/luminous-canvas-art.jpg',
+  '/posters/analog-cyanotype-lab.jpg',
+  '/posters/premier-cricket-night.jpg',
+];
+
+const HERO_SHOWCASE_ORDER = new Map(HERO_SHOWCASE_POSTERS.map((url, idx) => [url, idx]));
+let pageLoadHeroSlot = null;
+
+function getHeroRotationIndex(poolLength) {
+  if (poolLength <= 1) return 0;
+  if (pageLoadHeroSlot === null) {
+    let next = 0;
+    try {
+      const prev = Number.parseInt(window.localStorage.getItem('evently_hero_rotation_idx') || '-1', 10);
+      next = Number.isFinite(prev) ? (prev + 1) % poolLength : 0;
+      window.localStorage.setItem('evently_hero_rotation_idx', String(next));
+    } catch {
+      next = 0;
+    }
+    pageLoadHeroSlot = next;
+  }
+  return pageLoadHeroSlot % poolLength;
+}
 
 const CATEGORY_META = {
   Concerts: { icon: Music, gradient: 'from-violet-600/25 to-fuchsia-600/20 border-violet-400/25' },
@@ -106,19 +139,30 @@ export default function HomePage() {
     navigate(`/explore${params.toString() ? `?${params.toString()}` : ''}`);
   };
 
-  // Hero featured event (prioritizing the signature Arijit Singh showcase) + next 4 upcoming events
+  // Hero showcase rotates on every open/reopen across the curated high-res event posters
   const sortedUpcoming = [...events].sort(
     (a, b) => new Date(a.event_date) - new Date(b.event_date)
   );
-  const heroEvent =
-    events.find(
-      (e) =>
-        e.artist?.toLowerCase().includes('arijit singh') ||
-        e.title?.toLowerCase().includes('arijit singh')
-    ) ||
-    events.find((e) => e.featured) ||
-    sortedUpcoming[0];
-  const heroCards = sortedUpcoming.slice(0, 4);
+  const heroPool = sortedUpcoming
+    .filter((e) => HERO_SHOWCASE_ORDER.has(e.poster_url))
+    .sort((a, b) => HERO_SHOWCASE_ORDER.get(a.poster_url) - HERO_SHOWCASE_ORDER.get(b.poster_url));
+  const rotationPool = heroPool.length > 0 ? heroPool : sortedUpcoming;
+  const heroIndex = rotationPool.length > 0 ? getHeroRotationIndex(rotationPool.length) : 0;
+  const heroEvent = rotationPool[heroIndex];
+  const heroBgSrc =
+    resolveMediaUrl(heroEvent?.poster_url) || HERO_SHOWCASE_POSTERS[0];
+
+  useEffect(() => {
+    setHeroImgFailed(false);
+  }, [heroBgSrc]);
+
+  const heroCards =
+    rotationPool.length > 0
+      ? [
+          ...rotationPool.slice(heroIndex, heroIndex + 4),
+          ...rotationPool.slice(0, Math.max(0, heroIndex + 4 - rotationPool.length)),
+        ].slice(0, 4)
+      : [];
 
   const trendingList = events.filter((e) => e.trending);
   const trendingEvents = (trendingList.length > 0 ? trendingList : sortedUpcoming).slice(0, 3);
@@ -137,16 +181,16 @@ export default function HomePage() {
       {/* FULL-WIDTH PHOTOGRAPHIC HERO */}
       <section className="relative">
         <div className="relative w-full min-h-[540px] sm:min-h-[640px] lg:min-h-[700px] overflow-hidden bg-surface-950 flex items-end">
-          {/* Background image (/hero/hero.jpg) with fallback dark violet gradient */}
+          {/* Dynamic high-resolution showcase image matching the active featured concert/event */}
           {!heroImgFailed ? (
             <img
-              src="/hero/hero.jpg"
+              src={heroBgSrc}
               alt={heroEvent ? `${heroEvent.title} live stage` : 'Evently live concert stage'}
               onError={() => setHeroImgFailed(true)}
               loading="eager"
               decoding="async"
               style={heroParallaxStyle}
-              className="absolute inset-0 w-full h-full object-cover object-center will-change-transform transition-transform duration-100"
+              className="absolute inset-0 w-full h-full object-cover object-[50%_26%] will-change-transform transition-transform duration-100"
             />
           ) : (
             <div className="absolute inset-0 bg-gradient-to-br from-surface-900 via-purple-950 to-surface-950" />
